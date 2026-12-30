@@ -33,7 +33,7 @@
     </div>
     <div id="fileSummary"></div>
 
-    <section id="report" class="flex flex-col gap-4" aria-label="Informe de seguridad">
+    <section id="report" class="flex flex-col gap-4" aria-label="Informe de seguridad" hidden>
       <div class="score" id="score" data-level="ok" role="status"></div>
       <div class="list-toolbar">
         <h2 class="options-panel__title list-toolbar__info">Hallazgos</h2>
@@ -50,7 +50,7 @@
       </details>
     </section>
 
-    <section class="options-panel" id="sanitizer" aria-labelledby="sanTitle">
+    <section class="options-panel" id="sanitizer" aria-labelledby="sanTitle" hidden>
       <h2 class="options-panel__title" id="sanTitle">Sanear el PDF</h2>
       <p class="form-hint">Genera una copia limpia reconstruida desde cero. El contenido visible (texto, imágenes) no cambia.</p>
       <div class="check-list">
@@ -69,7 +69,7 @@
       <p class="progress-label"></p>
     </div>
 
-    <div class="action-bar" id="actionBar">
+    <div class="action-bar" id="actionBar" hidden>
       <button type="button" class="btn btn-primary btn-lg" id="runBtn" data-testid="run"><i data-icon="shield"></i>Sanear PDF</button>
     </div>
 

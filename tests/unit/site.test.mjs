@@ -62,3 +62,10 @@ test('las librerías vendorizadas coinciden con los hashes de versions.json', ()
 test('sw.js está actualizado (ejecuta «npm run sw» si falla)', () => {
   assert.equal(read('sw.js'), buildServiceWorker());
 });
+
+test('los controles que necesitan un archivo están ocultos hasta que carga el JS', () => {
+  for (const t of TOOLS) {
+    const [bar] = read(`tools/${t.file}`).match(/<div[^>]*id="actionBar"[^>]*>/) ?? [];
+    if (bar) assert.match(bar, / hidden/, t.id);
+  }
+});

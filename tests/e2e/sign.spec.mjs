@@ -53,6 +53,8 @@ test('la firma dibujada conserva sus proporciones en el móvil y se puede borrar
   await page.setViewportSize({ width: 360, height: 740 });
   await openTool(page, 'sign');
   await upload(page, 'sample-3.pdf');
+  // La página va encima del recuadro: al pintarse lo desplaza hacia abajo
+  await expect.poll(() => page.locator('#pageCanvas').evaluate((c) => c.height)).toBeGreaterThan(300);
   const pad = page.locator('#padCanvas');
   await pad.scrollIntoViewIfNeeded();
   const b = await pad.boundingBox();

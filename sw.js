@@ -5,7 +5,7 @@
    está precacheado (CMaps, fuentes, WASM de PDF.js) se guarda la
    primera vez que se usa.
    ============================================================ */
-const VERSION = '5e522d170cee';
+const VERSION = 'b3d648fffe3e';
 const CACHE = `pdfmanager-${VERSION}`;
 const PRECACHE = [
   './',

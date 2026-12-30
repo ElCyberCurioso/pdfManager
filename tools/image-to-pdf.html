@@ -32,7 +32,7 @@
       <p class="drop-zone__sub">JPG, PNG, WebP, GIF, BMP o AVIF · también puedes pegarlas con <kbd>Ctrl</kbd>+<kbd>V</kbd></p>
     </div>
 
-    <section id="listWrap" class="flex flex-col gap-3" aria-label="Imágenes">
+    <section id="listWrap" class="flex flex-col gap-3" aria-label="Imágenes" hidden>
       <div class="list-toolbar">
         <span class="list-toolbar__info" id="listInfo" aria-live="polite"></span>
         <button type="button" class="btn btn-outline btn-sm" id="addMoreBtn"><i data-icon="plus"></i>Añadir</button>
@@ -42,7 +42,7 @@
       <div class="file-list" id="fileList"></div>
     </section>
 
-    <section class="options-panel" id="options" aria-label="Opciones del PDF">
+    <section class="options-panel" id="options" aria-label="Opciones del PDF" hidden>
       <div class="form-row">
         <fieldset>
           <legend>Tamaño de página</legend>
@@ -81,7 +81,7 @@
       <p class="progress-label"></p>
     </div>
 
-    <div class="action-bar" id="actionBar">
+    <div class="action-bar" id="actionBar" hidden>
       <button type="button" class="btn btn-primary btn-lg" id="runBtn" data-testid="run"><i data-icon="filePlus"></i>Crear PDF</button>
     </div>
 

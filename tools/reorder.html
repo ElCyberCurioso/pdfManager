@@ -33,7 +33,7 @@
     </div>
     <div id="fileSummary"></div>
 
-    <section id="editor" class="flex flex-col gap-4" aria-label="Editor de páginas">
+    <section id="editor" class="flex flex-col gap-4" aria-label="Editor de páginas" hidden>
       <div class="grid-toolbar" role="toolbar" aria-label="Acciones sobre las páginas">
         <span class="grid-toolbar__info" id="gridInfo" aria-live="polite"></span>
         <button type="button" class="btn btn-outline btn-sm btn-icon" id="undoBtn" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled><i data-icon="undo"></i></button>
@@ -61,7 +61,7 @@
       <p class="progress-label"></p>
     </div>
 
-    <div class="action-bar action-bar--sticky" id="actionBar">
+    <div class="action-bar action-bar--sticky" id="actionBar" hidden>
       <button type="button" class="btn btn-primary btn-lg" id="runBtn" data-testid="run"><i data-icon="download"></i>Guardar PDF</button>
     </div>
 

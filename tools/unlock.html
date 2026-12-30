@@ -35,14 +35,14 @@
 
     <div class="alert alert-info"><i data-icon="info"></i><p>Si el PDF tiene contraseña de apertura te la pediremos al cargarlo (sirve también la de propietario). Si solo tiene restricciones de uso, se quitan sin contraseña. Úsalo únicamente con documentos que tengas derecho a desbloquear.</p></div>
 
-    <section id="info" class="flex flex-col gap-3" aria-label="Protección del documento"></section>
+    <section id="info" class="flex flex-col gap-3" aria-label="Protección del documento" hidden></section>
 
     <div class="progress" id="progress" hidden>
       <div class="progress-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso"><div class="progress-bar"></div></div>
       <p class="progress-label"></p>
     </div>
 
-    <div class="action-bar" id="actionBar">
+    <div class="action-bar" id="actionBar" hidden>
       <button type="button" class="btn btn-primary btn-lg" id="runBtn" data-testid="run"><i data-icon="unlock"></i>Desbloquear PDF</button>
     </div>
 

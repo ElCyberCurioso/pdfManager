@@ -33,7 +33,7 @@
     </div>
     <div id="fileSummary"></div>
 
-    <section class="options-panel" id="options" aria-label="Opciones">
+    <section class="options-panel" id="options" aria-label="Opciones" hidden>
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="pagesInput">Páginas</label>
@@ -49,11 +49,11 @@
       <p class="progress-label"></p>
     </div>
 
-    <div class="action-bar" id="actionBar">
+    <div class="action-bar" id="actionBar" hidden>
       <button type="button" class="btn btn-primary btn-lg" id="runBtn" data-testid="run"><i data-icon="text"></i>Extraer texto</button>
     </div>
 
-    <section id="outputWrap" class="flex flex-col gap-2" aria-label="Texto extraído">
+    <section id="outputWrap" class="flex flex-col gap-2" aria-label="Texto extraído" hidden>
       <div class="list-toolbar">
         <span class="list-toolbar__info">Vista previa</span>
         <button type="button" class="btn btn-outline btn-sm" id="copyBtn"><i data-icon="copy"></i>Copiar</button>

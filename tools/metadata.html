@@ -33,7 +33,7 @@
     </div>
     <div id="fileSummary"></div>
 
-    <section id="editor" class="flex flex-col gap-6">
+    <section id="editor" class="flex flex-col gap-6" hidden>
       <div class="options-panel">
         <h2 class="options-panel__title">Propiedades del documento</h2>
         <div class="form-row" id="fields"></div>
@@ -71,7 +71,7 @@
       <p class="progress-label"></p>
     </div>
 
-    <div class="action-bar" id="actionBar">
+    <div class="action-bar" id="actionBar" hidden>
       <button type="button" class="btn btn-primary btn-lg" id="runBtn" data-testid="run"><i data-icon="tag"></i>Guardar metadatos</button>
       <button type="button" class="btn btn-outline btn-lg" id="stripBtn" data-testid="strip"><i data-icon="trash"></i>Eliminar todos</button>
     </div>

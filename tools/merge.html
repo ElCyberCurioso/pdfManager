@@ -32,7 +32,7 @@
       <p class="drop-zone__sub">o haz clic para seleccionarlos · también puedes pegarlos con <kbd>Ctrl</kbd>+<kbd>V</kbd></p>
     </div>
 
-    <section id="listWrap" class="flex flex-col gap-3" aria-label="Archivos a unir">
+    <section id="listWrap" class="flex flex-col gap-3" aria-label="Archivos a unir" hidden>
       <div class="list-toolbar">
         <span class="list-toolbar__info" id="listInfo" aria-live="polite"></span>
         <button type="button" class="btn btn-outline btn-sm" id="addMoreBtn"><i data-icon="plus"></i>Añadir</button>
@@ -44,7 +44,7 @@
       <div class="file-list" id="fileList"></div>
     </section>
 
-    <section class="options-panel" id="options" aria-labelledby="optTitle">
+    <section class="options-panel" id="options" aria-labelledby="optTitle" hidden>
       <h2 class="options-panel__title" id="optTitle">Opciones</h2>
       <div class="check-list">
         <label class="check-group"><input type="checkbox" class="form-checkbox" id="optOutline" checked>
@@ -65,7 +65,7 @@
       <p class="progress-label"></p>
     </div>
 
-    <div class="action-bar" id="actionBar">
+    <div class="action-bar" id="actionBar" hidden>
       <button type="button" class="btn btn-primary btn-lg" id="runBtn" data-testid="run"><i data-icon="merge"></i>Unir PDFs</button>
     </div>
 

@@ -33,7 +33,7 @@
     </div>
     <div id="fileSummary"></div>
 
-    <section class="options-panel" id="options" aria-label="Opciones de protección">
+    <section class="options-panel" id="options" aria-label="Opciones de protección" hidden>
       <div class="alert alert-info" id="reEncryptNote" hidden><i data-icon="info"></i><p>Este PDF ya estaba cifrado. Se volverá a cifrar con la configuración que elijas.</p></div>
 
       <label class="check-group"><input type="checkbox" class="form-checkbox" id="needOpen" checked>
@@ -110,7 +110,7 @@
       <p class="progress-label"></p>
     </div>
 
-    <div class="action-bar" id="actionBar">
+    <div class="action-bar" id="actionBar" hidden>
       <button type="button" class="btn btn-primary btn-lg" id="runBtn" data-testid="run"><i data-icon="lock"></i>Proteger PDF</button>
     </div>
 
