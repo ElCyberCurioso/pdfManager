@@ -74,7 +74,8 @@ npm test             # tests unitarios + E2E (genera los PDFs de prueba)
 - **Service worker**: `sw.js` se genera con `npm run sw`; un test falla si está desfasado.
 - **Tests**: `tests/unit` (Node) y `tests/e2e` (Playwright + Chromium). Los PDFs de prueba —incluidos uno cifrado y uno «sospechoso» inofensivo para el analizador— los crea `tests/fixtures/make-fixtures.mjs`. Los resultados se comprueban con pdf-lib y, si está instalado, con `qpdf`.
 - **Iconos**: `npm run icons` vuelve a generar los PNG si cambia `assets/img/icon.svg`.
-- **Despliegue**: GitHub Pages publica la rama `master` tal cual con cada push (Settings → Pages → *Deploy from a branch*). No hay ningún workflow que ejecute los tests: pásalos antes de subir los cambios.
+- **Despliegue**: GitHub Pages publica la rama `master` tal cual con cada push (Settings → Pages → *Deploy from a branch*).
+- **CI**: `.github/workflows/tests.yml` ejecuta los tests unitarios y de navegador en cada push. Es independiente del despliegue: avisa si algo falla, pero no impide que se publique.
 
 ### Estructura
 

@@ -1,0 +1,48 @@
+# Ejecuta las pruebas en cada push. NO despliega: de publicar el sitio se
+# encarga GitHub Pages por su cuenta (Settings → Pages → Deploy from a branch).
+name: Tests
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unitarias
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # Sin «npm ci»: solo usan Node y las librerías de assets/vendor
+      - run: npm run test:unit
+
+  e2e:
+    name: Navegador
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Instalar Chromium
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Guardar las trazas de los tests fallidos
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
