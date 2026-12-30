@@ -37,6 +37,23 @@ export function toast(message, type = 'info', duration = 4000) {
   el.addEventListener('click', close);
 }
 
+// ---- Resumen del archivo cargado -------------------------------
+/**
+ * Tarjeta con el archivo cargado y un botón para cambiarlo.
+ * @param {File} file
+ * @param {string} meta
+ * @param {() => void} onChange
+ */
+export function fileSummary(file, meta, onChange) {
+  return h('div', { class: 'file-summary', 'data-testid': 'file-summary' },
+    h('div', { class: 'file-summary__icon' }, icon('file')),
+    h('div', { class: 'grow' },
+      h('div', { class: 'file-summary__name', title: file.name }, file.name),
+      h('div', { class: 'file-summary__meta' }, meta)),
+    h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: onChange }, icon('swap'), 'Cambiar archivo'),
+  );
+}
+
 // ---- Progreso --------------------------------------------------
 /**
  * Controlador de barra de progreso.

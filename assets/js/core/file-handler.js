@@ -4,20 +4,27 @@
    La validación de PDFs se hace por contenido (cabecera %PDF-),
    no solo por extensión o tipo MIME.
    ============================================================ */
-import { toast } from './ui.js';
-import { looksLikePdf } from './pdf-engine.js';
+import { toast, formatBytes } from './ui.js';
 import { takeHandoff } from './handoff.js';
-import { formatBytes } from './ui.js';
+import { sniffImage } from './images.js';
 
 export const MAX_SIZE = 300 * 1024 * 1024; // 300 MB
-
-const IMAGE_EXT = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
 
 export const ACCEPT = {
   pdf:   { attr: '.pdf,application/pdf', label: 'PDF' },
   image: { attr: 'image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif', label: 'imagen' },
   any:   { attr: '', label: 'archivo' },
 };
+
+/** ¿Los bytes parecen un PDF? (cabecera %PDF- en el primer KB, como hacen los lectores) */
+export function looksLikePdf(bytes) {
+  const n = Math.min(bytes.length - 5, 1024);
+  for (let i = 0; i <= n; i++) {
+    if (bytes[i] === 0x25 && bytes[i + 1] === 0x50 && bytes[i + 2] === 0x44 &&
+        bytes[i + 3] === 0x46 && bytes[i + 4] === 0x2d) return true;
+  }
+  return false;
+}
 
 /**
  * Valida un archivo. Devuelve un mensaje de error o null.
@@ -27,13 +34,19 @@ export const ACCEPT = {
 export async function validateFile(file, accept) {
   if (file.size === 0) return `«${file.name}» está vacío.`;
   if (file.size > MAX_SIZE) return `«${file.name}» supera el límite de ${formatBytes(MAX_SIZE)}.`;
-  if (accept === 'pdf') {
-    const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
-    if (!looksLikePdf(head)) return `«${file.name}» no es un PDF.`;
-  } else if (accept === 'image') {
-    if (!(file.type.startsWith('image/') || IMAGE_EXT.test(file.name))) return `«${file.name}» no es una imagen compatible.`;
-  }
+  const head = await readHead(file);
+  if (accept === 'pdf' && !looksLikePdf(head)) return `«${file.name}» no es un PDF.`;
+  if (accept === 'image' && !sniffImage(head)) return `«${file.name}» no es una imagen compatible (JPG, PNG, WebP, GIF, BMP o AVIF).`;
   return null;
+}
+
+const readHead = async (file) => new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+
+/** Tipo de archivo según su contenido: 'pdf', 'image' o null. */
+export async function sniffFile(file) {
+  const head = await readHead(file);
+  if (looksLikePdf(head)) return 'pdf';
+  return sniffImage(head) ? 'image' : null;
 }
 
 /**

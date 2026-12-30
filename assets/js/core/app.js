@@ -7,6 +7,7 @@ import { h, $ } from './dom.js';
 import { icon, hydrateIcons } from './icons.js';
 import { toast } from './ui.js';
 import { ROOT, TOOLS, CATEGORIES, toolById, toolUrl } from './registry.js';
+import { purgeHandoff } from './handoff.js';
 
 export const REPO_URL = 'https://github.com/ElCyberCurioso/pdfManager';
 
@@ -105,6 +106,12 @@ function renderToolHeader() {
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   if (new URLSearchParams(location.search).has('nosw')) return;
+  // Si la página ya funcionaba con una versión anterior, avisar del cambio.
+  if (navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      toast('PDF Manager se ha actualizado. Recarga la página cuando termines para usar la nueva versión.', 'info', 10_000);
+    }, { once: true });
+  }
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(new URL('sw.js', ROOT).href, { scope: ROOT.pathname })
       .catch((err) => console.info('Service worker no registrado:', err.message));
@@ -128,3 +135,4 @@ renderFooter();
 hydrateIcons();
 installErrorHandlers();
 registerServiceWorker();
+if (location.hash !== '#handoff') purgeHandoff();

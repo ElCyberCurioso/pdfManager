@@ -6,7 +6,7 @@
    Uso: npm run sw        (los tests fallan si sw.js está desfasado)
    ============================================================ */
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
-import { join, dirname, relative, sep } from 'node:path';
+import { join, dirname, relative, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
@@ -22,14 +22,31 @@ function walk(dir, filter) {
   return out;
 }
 
+/** Scripts que cargan las páginas, siguiendo sus «import» (sin librerías). */
+export function reachableScripts(pages) {
+  const found = new Set();
+  const visit = (file) => {
+    if (found.has(file) || file.startsWith('assets/vendor/')) return;
+    found.add(file);
+    const code = readFileSync(join(ROOT, file), 'utf8');
+    for (const [, from] of code.matchAll(/^\s*(?:import|export)\b[^'"();]*['"](\.{1,2}\/[^'"]+)['"]/gm)) visit(posix.join(posix.dirname(file), from));
+  };
+  for (const page of pages) {
+    const html = readFileSync(join(ROOT, page), 'utf8');
+    for (const [, src] of html.matchAll(/<script[^>]*\bsrc="([^"]+)"/g)) visit(posix.join(posix.dirname(page), src));
+  }
+  return [...found];
+}
+
 /** Archivos que se descargan al instalar (lo imprescindible para trabajar sin red). */
 export function precacheList() {
   const rel = (f) => relative(ROOT, f).split(sep).join('/');
+  const pages = ['index.html', ...walk(join(ROOT, 'tools'), (f) => f.endsWith('.html')).map(rel)];
   const files = [
-    'index.html', '404.html', 'manifest.webmanifest', 'assets/img/icon.svg',
-    ...walk(join(ROOT, 'tools'), (f) => f.endsWith('.html')).map(rel),
+    ...pages, '404.html', 'manifest.webmanifest',
+    ...walk(join(ROOT, 'assets/img'), (f) => /\.(svg|png)$/.test(f)).map(rel),
     ...walk(join(ROOT, 'assets/css'), (f) => f.endsWith('.css')).map(rel),
-    ...walk(join(ROOT, 'assets/js'), (f) => f.endsWith('.js')).map(rel),
+    ...reachableScripts(pages),
     'assets/vendor/versions.json',
     'assets/vendor/pdf-lib/pdf-lib.esm.min.js',
     'assets/vendor/pdfjs/pdf.min.js',
@@ -60,7 +77,8 @@ ${list.map((f) => `  './${f}',`).join('\n')}
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
+      // «reload» evita guardar copias antiguas de la caché HTTP (GitHub Pages: 10 min).
+      .then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' }))))
       .then(() => self.skipWaiting()),
   );
 });

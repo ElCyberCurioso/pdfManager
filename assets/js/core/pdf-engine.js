@@ -17,16 +17,6 @@ export async function readFile(file) {
   return new Uint8Array(await file.arrayBuffer());
 }
 
-/** ¿Los bytes parecen un PDF? (cabecera %PDF- en el primer KB, como hacen los lectores) */
-export function looksLikePdf(bytes) {
-  const n = Math.min(bytes.length - 5, 1024);
-  for (let i = 0; i <= n; i++) {
-    if (bytes[i] === 0x25 && bytes[i + 1] === 0x50 && bytes[i + 2] === 0x44 &&
-        bytes[i + 3] === 0x46 && bytes[i + 4] === 0x2d) return true;
-  }
-  return false;
-}
-
 export class PasswordCancelledError extends Error {
   constructor() { super('Se canceló la introducción de la contraseña.'); this.name = 'PasswordCancelledError'; }
 }

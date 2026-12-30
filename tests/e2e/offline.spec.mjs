@@ -23,7 +23,7 @@ test('funciona sin conexión tras la primera visita', async ({ page, context }) 
 
 test('la portada filtra herramientas con el buscador', async ({ page }) => {
   await page.goto('./');
-  await expect(page.locator('.tool-card')).toHaveCount(15);
+  await expect(page.locator('.tool-card')).toHaveCount(17);
   await page.locator('#search').fill('contrasena');
   await expect(page.locator('.tool-card:visible')).toHaveCount(2);
   await page.locator('#search').fill('xyz123');
@@ -31,6 +31,36 @@ test('la portada filtra herramientas con el buscador', async ({ page }) => {
   await page.locator('#search').fill('firmar');
   await page.locator('#search').press('Enter');
   await expect(page).toHaveURL(/tools\/sign\.html$/);
+});
+
+test('la portada acepta un archivo y ofrece solo las herramientas que lo abren', async ({ page }) => {
+  await page.goto('./');
+  await page.setInputFiles('#dropZone input', fixture('sample-3.pdf'));
+  await expect(page.locator('#chosen')).toContainText('sample-3.pdf');
+  await expect(page.locator('.tool-card[data-tool="image-to-pdf"]')).toBeHidden();
+  await expect(page.locator('.tool-card:visible')).toHaveCount(16);
+
+  // «Cambiar archivo» devuelve el catálogo completo
+  await page.getByRole('button', { name: 'Cambiar archivo' }).click();
+  await expect(page.locator('.tool-card:visible')).toHaveCount(17);
+
+  await page.setInputFiles('#dropZone input', fixture('sample-3.pdf'));
+  await page.locator('.tool-card[data-tool="rotate"]').click();
+  await expect(page).toHaveURL(/tools\/rotate\.html/);
+  await expect(page.getByTestId('file-summary')).toContainText('sample-3.pdf');
+});
+
+test('la portada lleva varios PDFs a «Unir» y las imágenes a «Imágenes a PDF»', async ({ page }) => {
+  await page.goto('./');
+  await page.setInputFiles('#dropZone input', [fixture('sample-3.pdf'), fixture('sample-10.pdf')]);
+  await expect(page).toHaveURL(/tools\/merge\.html/);
+  await expect(page.getByTestId('file-item')).toHaveCount(2);
+  await page.goto('./');
+  await page.setInputFiles('#dropZone input', fixture('photo.jpg'));
+  await expect(page).toHaveURL(/tools\/image-to-pdf\.html/);
+  await page.goto('./');
+  await page.setInputFiles('#dropZone input', { name: 'notas.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') });
+  await expect(page.locator('.toast-error')).toContainText('PDF e imágenes');
 });
 
 test('«Continuar con…» pasa el resultado a otra herramienta', async ({ page }) => {

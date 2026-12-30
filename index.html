@@ -9,6 +9,7 @@
   <meta name="description" content="Une, divide, comprime, firma, protege y analiza PDFs directamente en tu navegador. Sin subir archivos a ningún servidor y también sin conexión.">
   <meta name="theme-color" content="#E8334A">
   <link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/img/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="assets/css/base.css">
   <link rel="stylesheet" href="assets/css/components.css">
@@ -38,6 +39,14 @@
 
   <main id="main">
     <div class="tools-section">
+      <div class="tools-start">
+        <div class="drop-zone drop-zone--compact" id="dropZone">
+          <input type="file" class="drop-zone__input" aria-label="Elegir un archivo para ver qué se puede hacer con él">
+          <i data-icon="upload" class="drop-zone__icon"></i>
+          <p class="drop-zone__title">¿Ya tienes el archivo? Suéltalo aquí o haz clic, y elige después qué hacer con él</p>
+        </div>
+        <div id="chosen" hidden></div>
+      </div>
       <div id="catalog">
         <noscript>
           <div class="alert alert-warning">PDF Manager necesita JavaScript: todo el procesamiento ocurre en tu navegador.</div>

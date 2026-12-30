@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Censurar PDF — PDF Manager</title>
+  <meta name="description" content="Tapa nombres, DNI, teléfonos o cualquier dato de un PDF y elimina de verdad el texto que hay debajo. Sin subir el documento a ningún servidor.">
+  <meta name="theme-color" content="#E8334A">
+  <link rel="icon" href="../assets/img/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../assets/img/apple-touch-icon.png">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="stylesheet" href="../assets/css/base.css">
+  <link rel="stylesheet" href="../assets/css/components.css">
+  <link rel="stylesheet" href="../assets/css/layout.css">
+  <script src="../assets/js/theme-boot.js"></script>
+  <script type="module" src="../assets/js/tools/redact.js"></script>
+</head>
+<body data-tool="redact">
+  <a class="skip-link" href="#main">Saltar al contenido</a>
+  <header data-shell="header"></header>
+
+  <main class="tool-page tool-page--wide" id="main">
+    <section data-shell="tool-header"></section>
+    <noscript><div class="alert alert-warning">Esta herramienta necesita JavaScript. Todo se procesa en tu navegador.</div></noscript>
+
+    <div class="drop-zone" id="dropZone">
+      <input type="file" class="drop-zone__input">
+      <i data-icon="upload" class="drop-zone__icon"></i>
+      <p class="drop-zone__title">Arrastra tu PDF aquí</p>
+      <p class="drop-zone__sub">o haz clic para seleccionarlo · también puedes pegarlo con <kbd>Ctrl</kbd>+<kbd>V</kbd></p>
+    </div>
+    <div id="fileSummary"></div>
+
+    <section id="editor" class="tool-two-col">
+      <div class="preview-stage sticky-col">
+        <div class="preview-canvas-wrap" id="previewWrap">
+          <div class="sign-stage">
+            <canvas id="pageCanvas" role="img" aria-label="Página del documento"></canvas>
+            <div class="redact-layer" id="layer" data-testid="redact-layer"></div>
+          </div>
+        </div>
+        <div id="pager"></div>
+        <p class="form-hint text-center">Arrastra sobre la página para tapar una zona.</p>
+      </div>
+
+      <div class="options-panel">
+        <div class="form-group">
+          <label class="form-label" for="query">Buscar y tapar en todo el documento</label>
+          <div class="flex gap-2">
+            <input type="text" class="form-input" id="query" placeholder="Ej.: un nombre, un DNI, un teléfono…" autocomplete="off" spellcheck="false">
+            <button type="button" class="btn btn-secondary" id="findBtn"><i data-icon="search"></i>Tapar</button>
+          </div>
+          <p class="form-hint">No distingue tildes ni mayúsculas. En documentos escaneados no hay texto que buscar: dibuja los recuadros.</p>
+        </div>
+
+        <div class="form-group">
+          <span class="form-label">Recuadros</span>
+          <p class="text-sm" id="boxInfo" role="status"></p>
+          <div class="btn-group">
+            <button type="button" class="btn btn-outline btn-sm" id="undoBtn"><i data-icon="undo"></i>Deshacer</button>
+            <button type="button" class="btn btn-outline btn-sm" id="wholeBtn"><i data-icon="file"></i>Tapar la página entera</button>
+            <button type="button" class="btn btn-outline btn-sm" id="repeatBtn"><i data-icon="copy"></i>Repetir en todas las páginas</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="clearBtn"><i data-icon="trash"></i>Quitar todos</button>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <span class="form-label" id="colorLabel">Color</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="colorLabel">
+              <label><input type="radio" name="color" value="black" checked>Negro</label>
+              <label><input type="radio" name="color" value="white">Blanco</label>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="dpi">Calidad</label>
+            <select class="form-select" id="dpi">
+              <option value="150">Ligera (150 ppp)</option>
+              <option value="200" selected>Normal (200 ppp)</option>
+              <option value="300">Alta (300 ppp)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="alert alert-info"><i data-icon="info"></i><p>Las páginas con recuadros se convierten en imagen, para que lo tapado <strong>desaparezca del archivo</strong> y no se pueda recuperar. Las demás no cambian.</p></div>
+      </div>
+    </section>
+
+    <div class="progress" id="progress" hidden>
+      <div class="progress-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Progreso"><div class="progress-bar"></div></div>
+      <p class="progress-label"></p>
+    </div>
+
+    <div class="action-bar" id="actionBar">
+      <button type="button" class="btn btn-primary btn-lg" id="runBtn" data-testid="run"><i data-icon="redact"></i>Censurar PDF</button>
+    </div>
+
+    <section id="result"></section>
+  </main>
+
+  <footer data-shell="footer"></footer>
+</body>
+</html>

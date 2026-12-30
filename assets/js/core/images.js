@@ -11,7 +11,23 @@ export function sniffImage(bytes) {
       bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'webp';
   if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return 'gif';
   if (bytes[0] === 0x42 && bytes[1] === 0x4d) return 'bmp';
-  if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) return 'avif';
+  if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) return sniffIsoMedia(bytes);
+  return null;
+}
+
+/**
+ * AVIF, HEIC y MP4 comparten contenedor («ftyp»): los distinguen las
+ * marcas que declaran. Devuelve 'avif', 'heic' o null.
+ */
+function sniffIsoMedia(bytes) {
+  const size = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+  const end = Math.min(bytes.length, Math.max(16, Math.min(size, 256)));
+  const brands = [];
+  for (let i = 8; i + 4 <= end; i += 4) {
+    if (i !== 12) brands.push(String.fromCharCode(...bytes.subarray(i, i + 4))); // 12: versión
+  }
+  if (brands.some((b) => b === 'avif' || b === 'avis')) return 'avif';
+  if (brands.some((b) => /^(hei[cxms]|hev[cxms]|mif1|msf1)$/.test(b))) return 'heic';
   return null;
 }
 
@@ -20,6 +36,11 @@ export function sniffImage(bytes) {
  * @param {Uint8Array} bytes
  */
 export function jpegOrientation(bytes) {
+  try { return readOrientation(bytes); }
+  catch { return 1; } // EXIF truncado o con desplazamientos imposibles
+}
+
+function readOrientation(bytes) {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return 1;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let off = 2;
@@ -161,7 +182,14 @@ export async function prepareImage(file, { jpegQuality = 0.92 } = {}) {
     const s = jpegSize(bytes);
     if (s && s.components !== 4) return { bytes, kind: 'jpeg', width: s.width, height: s.height };
   }
-  const bmp = await decodeImage(new Blob([bytes]));
+  let bmp;
+  try {
+    bmp = await decodeImage(new Blob([bytes]));
+  } catch {
+    throw new Error(kind === 'heic'
+      ? 'este navegador no puede abrir fotos HEIC. Conviértela a JPG o usa Safari.'
+      : 'la imagen está dañada o el navegador no admite este formato.');
+  }
   try {
     if (kind === 'png') return { bytes, kind: 'png', width: bmp.width, height: bmp.height };
     const canvas = toCanvas(bmp);

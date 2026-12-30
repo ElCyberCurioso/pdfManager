@@ -5,6 +5,7 @@
 
    Uso: npm run serve            (http://localhost:8080)
         PORT=3000 npm run serve
+        HOST=0.0.0.0 npm run serve   (accesible desde otros dispositivos de la red)
    ============================================================ */
 import { createServer } from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
@@ -13,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.PORT) || 8080;
+const host = process.env.HOST || 'localhost';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -34,7 +36,9 @@ const MIME = {
 };
 
 function resolvePath(urlPath) {
-  const decoded = decodeURIComponent(urlPath.split('?')[0].split('#')[0]);
+  let decoded;
+  try { decoded = decodeURIComponent(urlPath.split('?')[0].split('#')[0]); }
+  catch { return null; } // «%» mal formado
   const full = normalize(join(root, decoded));
   if (full !== root && !full.startsWith(root + sep)) return null; // path traversal
   return full;
@@ -46,7 +50,7 @@ function send(res, file, status = 200) {
     'Cache-Control': 'no-cache',
     'X-Content-Type-Options': 'nosniff',
   });
-  createReadStream(file).pipe(res);
+  createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 
 createServer((req, res) => {
@@ -59,4 +63,4 @@ createServer((req, res) => {
   } catch {
     send(res, join(root, '404.html'), 404);
   }
-}).listen(port, () => console.log(`PDF Manager en http://localhost:${port}/`));
+}).listen(port, host, () => console.log(`PDF Manager en http://localhost:${port}/`));

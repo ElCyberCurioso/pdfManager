@@ -11,7 +11,9 @@ import { openRender } from '../core/render.js';
 import { PageGrid } from '../core/page-grid.js';
 import { PDFLib } from '../core/libs.js';
 import { validateFile } from '../core/file-handler.js';
-import { singlePdfTool, runTask, yieldToUI, createResultArea, encryptedInputNote } from '../core/tool.js';
+import { copyPagesClean, outlineFor } from '../core/page-copy.js';
+import { setOutline, removeUnreachable, hasFormFields, safeInfo } from '../core/pdf-objects.js';
+import { FORM_NOTE, singlePdfTool, runTask, yieldToUI, createResultArea, inputNotes } from '../core/tool.js';
 import { buildName } from '../core/download.js';
 
 const editor    = $('#editor');
@@ -204,7 +206,7 @@ function targets() {
 function onAction(id, item) {
   if (id === 'rotl' || id === 'rotr') { commit(); rotate(item, id === 'rotl' ? -90 : 90); }
   else if (id === 'dup') { commit(); duplicate([item]); }
-  else if (id === 'delete') { commit(); remove([item]); }
+  else if (id === 'delete') remove([item]);
 }
 
 function rotate(item, delta) {
@@ -236,13 +238,13 @@ function duplicateSelection() {
 
 function remove(list) {
   if (grid.items().length - list.length < 1) { toast('El documento debe conservar al menos una página.', 'warning'); return; }
-  list.forEach((it) => grid.remove(it));
+  commit(); // solo si de verdad se elimina algo: no ensucia «Deshacer»
+  grid.remove(list);
 }
 
 function deleteSelection() {
   const list = targets();
   if (!list) { toast('Selecciona las páginas que quieres eliminar.', 'warning'); return; }
-  commit();
   remove(list);
 }
 
@@ -290,7 +292,7 @@ async function save() {
   const ctx = tool.current;
   const items = grid.items();
   const out = await createPdf();
-  const title = ctx.doc.getTitle();
+  const title = safeInfo(ctx.doc, 'Title');
   if (title) out.setTitle(title);
 
   // Copia agrupada por origen: los recursos compartidos (fuentes,
@@ -300,9 +302,14 @@ async function save() {
   const bySource = new Map();
   items.forEach((it) => { if (!it.blank) (bySource.get(it.src) || bySource.set(it.src, []).get(it.src)).push(it); });
   let done = 0;
+  let outline = [];
+  let hasForm = false;
   for (const [srcId, list] of bySource) {
     const srcDoc = await loadPlain(sources.get(srcId).bytes);
-    const pages = await out.copyPages(srcDoc, list.map((it) => it.index));
+    if (hasFormFields(srcDoc)) hasForm = true;
+    const pages = await copyPagesClean(out, srcDoc, list.map((it) => it.index));
+    // Los marcadores del documento principal siguen a sus páginas.
+    if (srcId === 0) outline = outlineFor(srcDoc, items.map((it) => (it.src === 0 ? it.index : -1)));
     pages.forEach((p, i) => copied.set(list[i], p));
     done++;
     progress.set(10 + (done / bySource.size) * 70, 'Copiando páginas…');
@@ -314,15 +321,16 @@ async function save() {
     const page = out.addPage(copied.get(it));
     if (it.rotation) page.setRotation(PDFLib.degrees((page.getRotation().angle + it.rotation) % 360));
   }
+  setOutline(out, outline, { showPanel: false });
+  removeUnreachable(out);
   progress.set(90, 'Guardando…');
   const bytes = await savePdf(out);
   progress.set(100, 'Listo');
-  const note = encryptedInputNote(ctx);
   result.show({
     title: '¡Páginas organizadas!',
     meta: plural(items.length, 'página'),
     files: [{ name: buildName(ctx.file.name, '_organizado'), data: bytes }],
-    notes: note ? [note] : [],
+    notes: [...inputNotes(ctx), ...(hasForm ? [FORM_NOTE] : [])],
   });
   toast('PDF guardado', 'success');
 }

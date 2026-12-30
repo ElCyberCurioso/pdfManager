@@ -10,7 +10,7 @@ import { loadPlain, savePdf } from '../core/pdf-engine.js';
 import { parsePageList } from '../core/ranges.js';
 import { PageGrid } from '../core/page-grid.js';
 import { PDFLib } from '../core/libs.js';
-import { singlePdfTool, runTask, createResultArea, pageItems, encryptedInputNote } from '../core/tool.js';
+import { singlePdfTool, runTask, createResultArea, pageItems, inputNotes } from '../core/tool.js';
 import { buildName } from '../core/download.js';
 
 const editor    = $('#editor');
@@ -98,12 +98,11 @@ async function save() {
   progress.set(70, 'Guardando…');
   const bytes = await savePdf(doc);
   progress.set(100, 'Listo');
-  const note = encryptedInputNote(ctx);
   result.show({
     title: '¡Rotación aplicada!',
     meta: `${plural(changed, 'página rotada', 'páginas rotadas')}`,
     files: [{ name: buildName(ctx.file.name, '_rotado'), data: bytes }],
-    notes: note ? [note] : [],
+    notes: inputNotes(ctx),
   });
   toast('Rotación aplicada', 'success');
 }

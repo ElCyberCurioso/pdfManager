@@ -3,9 +3,10 @@
    tests/fixtures/out/. Usa la MISMA pdf-lib que el sitio y
    Chromium (Playwright) para codificar imágenes JPEG/PNG/WebP.
 
-   Uso: npm run fixtures
+   Uso: npm run fixtures      (no repite el trabajo si ya están al día)
    ============================================================ */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
@@ -14,6 +15,13 @@ import * as PDFLib from '../../assets/vendor/pdf-lib/pdf-lib.esm.min.js';
 const { PDFDocument, StandardFonts, rgb, degrees, PDFName, PDFString, PDFHexString } = PDFLib;
 const OUT = join(dirname(fileURLToPath(import.meta.url)), 'out');
 mkdirSync(OUT, { recursive: true });
+
+// Huella de lo que determina el resultado: este script y la pdf-lib usada.
+const STAMP = join(OUT, '.stamp');
+const fingerprint = createHash('sha256')
+  .update(readFileSync(fileURLToPath(import.meta.url)))
+  .update(readFileSync(new URL('../../assets/vendor/versions.json', import.meta.url)))
+  .digest('hex');
 const save = (name, bytes) => writeFileSync(join(OUT, name), bytes);
 const FIXED_DATE = new Date('2024-01-02T03:04:05Z');
 
@@ -211,7 +219,56 @@ async function main() {
     save('suspicious.pdf', await doc.save());
   }
 
+  // Contrato con datos personales, enlaces internos y un único /Resources
+  // para todas las páginas (como hacen muchos escáneres y programas).
+  {
+    const doc = await PDFDocument.create();
+    doc.setTitle('Contrato de María Gómez');
+    const ctx = doc.context;
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const pages = [1, 2, 3, 4].map((n) => {
+      const p = doc.addPage([595.28, 841.89]);
+      p.drawText(`Contrato, hoja ${n}`, { x: 50, y: 760, size: 20, font });
+      return p;
+    });
+    pages[0].drawText('Arrendataria: María Gómez, con DNI 12345678Z y domicilio en Sevilla.', { x: 50, y: 700, size: 12, font });
+    pages[0].drawText('Texto público de la primera hoja.', { x: 50, y: 640, size: 12, font });
+    pages[1].drawText('Condiciones generales sin datos personales.', { x: 50, y: 700, size: 12, font });
+    pages[2].drawText('Firmado por MARIA GOMEZ en la fecha indicada.', { x: 50, y: 700, size: 12, font });
+    pages[3].drawText('Anexo sin datos.', { x: 50, y: 700, size: 12, font });
+    // Una imagen distinta por página, todas en el mismo diccionario
+    const xobjects = ctx.obj({});
+    pages.forEach((p, i) => {
+      const data = new Uint8Array(30 * 30 * 3).map((_, k) => (k * (i + 3)) & 255);
+      const image = ctx.register(ctx.stream(data, {
+        Type: 'XObject', Subtype: 'Image', Width: 30, Height: 30, ColorSpace: 'DeviceRGB', BitsPerComponent: 8, Marca: `Pagina${i + 1}`,
+      }));
+      xobjects.set(PDFName.of(`Foto${i + 1}`), image);
+      const { pushGraphicsState, popGraphicsState, concatTransformationMatrix, drawObject } = PDFLib;
+      p.pushOperators(pushGraphicsState(), concatTransformationMatrix(120, 0, 0, 120, 50, 400), drawObject(`Foto${i + 1}`), popGraphicsState());
+    });
+    const shared = ctx.register(ctx.obj({ Font: pages[0].node.Resources().get(PDFName.of('Font')), XObject: xobjects }));
+    for (const p of pages) {
+      // drawText nombra la fuente en cada página: se reúnen todas
+      const own = p.node.Resources().lookup(PDFName.of('Font'));
+      const all = ctx.lookup(shared).lookup(PDFName.of('Font'));
+      for (const [k, v] of own.entries()) all.set(k, v);
+      p.node.set(PDFName.of('Resources'), shared);
+    }
+    // Índice en la hoja 1: enlaces a las hojas 2 y 3
+    pages[0].node.set(PDFName.of('Annots'), ctx.obj([1, 2].map((target, i) => ctx.register(ctx.obj({
+      Type: 'Annot', Subtype: 'Link', Rect: [50, 100 + i * 30, 200, 120 + i * 30], Border: [0, 0, 0],
+      Dest: [pages[target].ref, PDFName.of('Fit')],
+    })))));
+    save('contract.pdf', await doc.save());
+  }
+
+  writeFileSync(STAMP, fingerprint);
   console.log('Fixtures generados en', OUT);
 }
 
+if (existsSync(STAMP) && readFileSync(STAMP, 'utf8') === fingerprint) {
+  console.log('Fixtures al día.');
+  process.exit(0);
+}
 main().catch((err) => { console.error(err); process.exit(1); });

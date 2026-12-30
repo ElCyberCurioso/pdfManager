@@ -57,6 +57,16 @@ export async function pageTexts(bytes) {
   });
 }
 
+/** Todo lo legible de un PDF: objetos y streams descomprimidos. */
+export function dump(doc) {
+  return doc.context.enumerateIndirectObjects().map(([, obj]) => {
+    if (!(obj instanceof PDFLib.PDFRawStream)) return obj.toString();
+    let body = '';
+    try { body = Buffer.from(PDFLib.decodePDFRawStream(obj).decode()).toString('latin1'); } catch { /* binario */ }
+    return obj.dict.toString() + body;
+  }).join('\n');
+}
+
 /** Lee un ZIP sin compresión (el que genera la app). Devuelve [{name, data}]. */
 export function readZip(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

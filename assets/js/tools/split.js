@@ -8,10 +8,11 @@ import { $, $$, h, plural } from '../core/dom.js';
 import { toast, createProgress, toggle } from '../core/ui.js';
 import { loadPlain, createPdf, savePdf } from '../core/pdf-engine.js';
 import { parseRanges, parsePageList, chunkPages, formatPageList } from '../core/ranges.js';
-import { readOutline } from '../core/pdf-objects.js';
+import { readOutline, setOutline, removeUnreachable, hasFormFields, safeInfo } from '../core/pdf-objects.js';
+import { copyPagesClean, outlineFor } from '../core/page-copy.js';
 import { PageGrid } from '../core/page-grid.js';
-import { singlePdfTool, runTask, yieldToUI, createResultArea, radioValue, pageItems, encryptedInputNote } from '../core/tool.js';
-import { stem, sanitizeFilename } from '../core/download.js';
+import { FORM_NOTE, singlePdfTool, runTask, yieldToUI, createResultArea, radioValue, pageItems, inputNotes } from '../core/tool.js';
+import { buildName } from '../core/download.js';
 
 const options    = $('#options');
 const actionBar  = $('#actionBar');
@@ -27,6 +28,7 @@ const bmList      = $('#bookmarkList');
 
 let grid = null;
 let outline = [];
+let suggestedRanges = ''; // propuesta automática, para renovarla con cada archivo
 
 const tool = singlePdfTool({
   dropZone: $('#dropZone'),
@@ -55,7 +57,11 @@ async function onLoad(ctx) {
   bmList.replaceChildren(...outline.map((o) => h('li', {}, `${o.title} `, h('span', { class: 'text-muted' }, `(pág. ${o.pageIndex + 1})`))));
 
   everyInput.max = String(ctx.pageCount);
-  if (!rangesInput.value) rangesInput.value = ctx.pageCount > 1 ? `1-${Math.ceil(ctx.pageCount / 2)}, ${Math.ceil(ctx.pageCount / 2) + 1}-` : '1';
+  if (!rangesInput.value || rangesInput.value === suggestedRanges) {
+    const half = Math.ceil(ctx.pageCount / 2);
+    suggestedRanges = ctx.pageCount > 1 ? `1-${half}, ${half + 1}-` : '1';
+    rangesInput.value = suggestedRanges;
+  }
 
   grid?.destroy();
   grid = new PageGrid($('#pageGrid'), {
@@ -91,22 +97,22 @@ function syncMode() {
 function plan() {
   const ctx = tool.current;
   const total = ctx.pageCount;
-  const base = stem(ctx.file.name);
   const mode = radioValue('mode');
+  const nameFor = (suffix) => buildName(ctx.file.name, suffix);
   const label = (pages) => (pages.length === 1 ? `p${pages[0] + 1}` : `p${pages[0] + 1}-${pages[pages.length - 1] + 1}`);
 
   if (mode === 'ranges') {
-    return parseRanges(rangesInput.value, total).map((pages) => ({ name: `${base}_${label(pages)}.pdf`, pages }));
+    return parseRanges(rangesInput.value, total).map((pages) => ({ name: nameFor(`_${label(pages)}`), pages }));
   }
   if (mode === 'every') {
     const n = parseInt(everyInput.value, 10);
     if (!Number.isInteger(n) || n < 1) throw new Error('Indica cada cuántas páginas dividir (1 o más).');
-    return chunkPages(total, n).map((pages) => ({ name: `${base}_${label(pages)}.pdf`, pages }));
+    return chunkPages(total, n).map((pages) => ({ name: nameFor(`_${label(pages)}`), pages }));
   }
   if (mode === 'pick') {
     const pages = parsePageList(pickInput.value, total);
-    if ($('#pickSeparate').checked) return pages.map((p) => ({ name: `${base}_p${p + 1}.pdf`, pages: [p] }));
-    return [{ name: `${base}_extracto.pdf`, pages }];
+    if ($('#pickSeparate').checked) return pages.map((p) => ({ name: nameFor(`_p${p + 1}`), pages: [p] }));
+    return [{ name: nameFor('_extracto'), pages }];
   }
   if (mode === 'bookmarks') {
     const starts = [...new Map(outline.map((o) => [o.pageIndex, o])).values()].sort((a, b) => a.pageIndex - b.pageIndex);
@@ -114,7 +120,7 @@ function plan() {
     if (starts[0].pageIndex > 0) parts.push({ title: 'Inicio', from: 0, to: starts[0].pageIndex - 1 });
     starts.forEach((o, i) => parts.push({ title: o.title, from: o.pageIndex, to: (starts[i + 1]?.pageIndex ?? total) - 1 }));
     return parts.map((p, i) => ({
-      name: `${String(i + 1).padStart(2, '0')} ${sanitizeFilename(p.title).slice(0, 80)}.pdf`,
+      name: buildName(`${String(i + 1).padStart(2, '0')} ${p.title.slice(0, 80).trim()}.pdf`),
       pages: Array.from({ length: p.to - p.from + 1 }, (_, k) => p.from + k),
     }));
   }
@@ -144,24 +150,25 @@ async function split() {
   const files = plan();
   if (!files.length) throw new Error('No hay páginas para procesar.');
   const src = await loadPlain(ctx.bytes);
+  const title = safeInfo(src, 'Title');
   const out = [];
   for (let i = 0; i < files.length; i++) {
     progress.set((i / files.length) * 95, `Generando ${i + 1} de ${files.length}…`);
     if (i % 4 === 0) await yieldToUI();
     const doc = await createPdf();
-    const title = src.getTitle();
     if (title) doc.setTitle(title);
-    const pages = await doc.copyPages(src, files[i].pages);
+    const pages = await copyPagesClean(doc, src, files[i].pages);
     pages.forEach((p) => doc.addPage(p));
+    setOutline(doc, outlineFor(src, files[i].pages), { showPanel: false });
+    removeUnreachable(doc);
     out.push({ name: files[i].name, data: await savePdf(doc) });
   }
   progress.set(100, 'Listo');
-  const note = encryptedInputNote(ctx);
   result.show({
     title: files.length === 1 ? '¡Páginas extraídas!' : '¡PDF dividido!',
     files: out,
-    zipName: `${stem(ctx.file.name)}_dividido.zip`,
-    notes: note ? [note] : [],
+    zipName: buildName(ctx.file.name, '_dividido', 'zip'),
+    notes: [...inputNotes(ctx), ...(hasFormFields(ctx.doc) ? [FORM_NOTE] : [])],
   });
   toast(files.length === 1 ? 'Páginas extraídas' : `PDF dividido en ${files.length} archivos`, 'success');
 }

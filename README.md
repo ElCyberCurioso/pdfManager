@@ -10,19 +10,37 @@ Herramientas PDF que funcionan **100 % en el navegador**: ningún archivo se sub
 | | **Dividir PDF** | Por rangos (`1-3, 8-`), cada N páginas, extrayendo páginas desde las miniaturas o **por marcadores**. |
 | | **Organizar páginas** | Reordena, gira, duplica, elimina, inserta páginas en blanco o **de otros PDFs**. Deshacer/rehacer (`Ctrl+Z`/`Ctrl+Y`) y teclado (`Alt`+flechas). |
 | | **Rotar PDF** | Páginas sueltas, pares, impares o todas, sin pérdida. |
+| | **Varias páginas por hoja** *(nuevo)* | 2, 4, 6, 9 o 16 páginas por cara, o **folleto** listo para imprimir a doble cara y plegar. Elige sola la orientación que aprovecha mejor el papel. |
 | Optimizar | **Comprimir PDF** | Recomprime las imágenes incrustadas **manteniendo el texto vectorial**; modo sin pérdida (limpieza estructural) y modo rasterizado para escaneos. |
-| Convertir | **PDF a imagen** *(nuevo)* | PNG, JPG o WebP a la resolución que elijas; varias páginas en ZIP. |
-| | **Imágenes a PDF** *(nuevo)* | JPG, PNG, WebP, GIF, BMP, AVIF. Los JPG se incrustan sin recomprimir y se respeta la orientación EXIF. |
-| | **Extraer texto** *(nuevo)* | Texto página a página a `.txt`, con detección de documentos escaneados. |
+| Convertir | **PDF a imagen** | PNG, JPG o WebP a la resolución que elijas; varias páginas en ZIP. |
+| | **Imágenes a PDF** | JPG, PNG, WebP, GIF, BMP, AVIF. Los JPG se incrustan sin recomprimir y se respeta la orientación EXIF. |
+| | **Extraer texto** | Texto página a página a `.txt`, con detección de documentos escaneados. |
 | Editar | **Marca de agua** | Texto o imagen, 9 posiciones o mosaico, encima/debajo del contenido, páginas a elegir y **vista previa real** (renderizada con PDF.js). |
-| | **Numerar páginas** *(nuevo)* | Plantillas (`Página {n} de {total}`, `{fecha}`, `{archivo}`), posición, primer número, saltar portada y modo dúplex. |
-| | **Firmar PDF** *(nuevo)* | Dibuja, escribe o sube tu firma (quitando el fondo) y colócala arrastrando. Avisa si el PDF ya tiene firmas digitales. |
-| | **Editar metadatos** *(nuevo)* | Título, autor, fechas, idioma, XMP y ficha técnica; o eliminarlo todo y renovar el `/ID`. |
+| | **Numerar páginas** | Plantillas (`Página {n} de {total}`, `{fecha}`, `{archivo}`), posición, primer número, saltar portada y modo dúplex. |
+| | **Firmar PDF** | Dibuja, escribe o sube tu firma (quitando el fondo) y colócala arrastrando. Avisa si el PDF ya tiene firmas digitales. |
+| | **Editar metadatos** | Título, autor, fechas, idioma, XMP y ficha técnica; o eliminarlo todo y renovar el `/ID`. |
 | Seguridad | **Proteger PDF** | Cifrado **AES-256 real** (o AES-128), permisos de impresión/copia/edición y contraseña de propietario aleatoria. |
 | | **Desbloquear PDF** | Quita contraseña o restricciones y muestra algoritmo, revisión y permisos. |
-| | **Analizar y sanear** *(nuevo)* | Triaje de seguridad: JavaScript, acciones automáticas, `Launch`, adjuntos ejecutables, enlaces sospechosos (IP, punycode, `http`), nombres ofuscados (`/J#61vaScript`), datos fuera de la estructura (políglotas), actualizaciones incrementales… Informe Markdown/JSON con SHA-256/SHA-1, recuento estilo *pdfid* y saneado selectivo. |
+| | **Censurar PDF** *(nuevo)* | Dibuja recuadros o **busca un texto y tápalo en todo el documento**. Lo tapado se elimina de verdad del archivo, no solo se cubre, y al terminar se comprueba que lo buscado ya no aparece. |
+| | **Analizar y sanear** | Triaje de seguridad: JavaScript, acciones automáticas, `Launch`, adjuntos ejecutables, enlaces sospechosos (IP, punycode, `http`), nombres ofuscados (`/J#61vaScript`), datos fuera de la estructura (políglotas), actualizaciones incrementales… Informe Markdown/JSON con SHA-256/SHA-1, recuento estilo *pdfid* y saneado selectivo. |
 
-Comunes a todas: arrastrar, seleccionar o **pegar** archivos (`Ctrl+V`), PDFs cifrados (se pide la contraseña), **«Continuar con…»** para pasar el resultado a otra herramienta sin descargarlo, tema claro/oscuro y diseño adaptado a móvil.
+Comunes a todas: empezar por la herramienta o **por el archivo** (se suelta en la portada y se elige después qué hacer), arrastrar, seleccionar o **pegar** archivos (`Ctrl+V`), PDFs cifrados (se pide la contraseña), **«Continuar con…»** para pasar el resultado a otra herramienta sin descargarlo, tema claro/oscuro y diseño adaptado a móvil.
+
+## Cambios de la versión 2.1
+
+Fallos corregidos (cada uno con su test):
+
+- **Dividir, Unir y Organizar podían incluir páginas que no se habían elegido.** Si una página extraída tenía un enlace a otra, o compartía con ella el diccionario de recursos, el contenido o las imágenes de esa otra página viajaban ocultos en el resultado. Ahora `core/page-copy.js` copia solo lo que cada página usa, rehace los enlaces internos y quita los que ya no llevan a ningún sitio.
+- **Comprimir estropeaba imágenes** en tintas planas, paletas o Lab, y las que usan transparencia por color. Ahora se dejan como están.
+- Dividir y Organizar perdían los **marcadores**, y Unir los propios de cada archivo. Se conservan.
+- Un PDF con fechas o título en un formato inesperado hacía fallar varias herramientas.
+- La firma dibujada se **deformaba en pantallas estrechas**, y seguía aplicándose después de borrar los trazos.
+- Marca de agua: pulsar el botón antes de que terminara de leerse la imagen daba error.
+- Los nombres largos perdían la extensión, y los reservados de Windows (`CON`, `AUX`…) no se podían guardar.
+- El service worker podía guardar copias antiguas de los archivos al actualizarse.
+- `npm run test:unit` no ejecutaba **ningún** test en Windows y aun así terminaba bien.
+
+Además: aviso cuando el PDF está firmado digitalmente o tiene formularios que se verán afectados, mensajes claros para fotos HEIC e imágenes dañadas, iconos PNG y accesos directos de la aplicación instalada, y apertura de PDFs desde el explorador de archivos (Chrome y Edge de escritorio).
 
 ## Cambios de la versión 2 (revisión del código)
 
@@ -43,7 +61,7 @@ Además, durante el desarrollo aparecieron dos comportamientos de `@cantoo/pdf-l
 
 ## Desarrollo
 
-Requisitos: Node.js 20 o superior.
+Requisitos: Node.js 20 o superior (21 o superior en Windows).
 
 ```bash
 npm install          # dependencias de desarrollo (pdf-lib, PDF.js, Playwright)
@@ -55,7 +73,8 @@ npm test             # tests unitarios + E2E (genera los PDFs de prueba)
 - **Actualizar librerías**: cambia la versión en `package.json`, `npm install` y `npm run vendor` (copia a `assets/vendor/`, recalcula hashes y regenera `sw.js`).
 - **Service worker**: `sw.js` se genera con `npm run sw`; un test falla si está desfasado.
 - **Tests**: `tests/unit` (Node) y `tests/e2e` (Playwright + Chromium). Los PDFs de prueba —incluidos uno cifrado y uno «sospechoso» inofensivo para el analizador— los crea `tests/fixtures/make-fixtures.mjs`. Los resultados se comprueban con pdf-lib y, si está instalado, con `qpdf`.
-- **CI**: `.github/workflows/ci.yml` ejecuta los tests en cada push/PR y despliega en GitHub Pages desde `master` publicando solo los archivos del sitio.
+- **Iconos**: `npm run icons` vuelve a generar los PNG si cambia `assets/img/icon.svg`.
+- **Despliegue**: GitHub Pages publica la rama `master` tal cual con cada push (Settings → Pages → *Deploy from a branch*). No hay ningún workflow que ejecute los tests: pásalos antes de subir los cambios.
 
 ### Estructura
 
@@ -73,6 +92,9 @@ assets/js/core/              Núcleo compartido
   optimize.js                Compresión de imágenes y limpieza estructural
   pdf-analyzer.js            Análisis de seguridad y saneado
   pdf-objects.js             Objetos huérfanos, deduplicación, marcadores
+  page-copy.js               Copia de páginas sin arrastrar contenido de otras
+  text.js                    Texto por líneas, búsqueda y plantillas
+  redact.js, nup.js          Geometría de «Censurar» y de «Varias páginas por hoja»
   ranges.js, zip.js, password.js, images.js, …
 assets/js/tools/*.js         Lógica de cada herramienta
 assets/vendor/               Librerías con versión fijada (no editar a mano)
@@ -90,6 +112,7 @@ assets/vendor/               Librerías con versión fijada (no editar a mano)
 - El procesamiento ocurre en el navegador; el «traspaso» entre herramientas usa IndexedDB local y caduca a los 10 minutos.
 - Los permisos de un PDF (impresión, copia…) los respetan los visores, pero **no son una protección criptográfica**; solo la contraseña de apertura cifra el contenido.
 - La firma de «Firmar PDF» es **visual**: no sustituye a una firma electrónica con certificado.
+- «Censurar» convierte en imagen las páginas con recuadros, así que su texto deja de existir en el archivo. La búsqueda solo encuentra texto real: en un escaneo hay que dibujar los recuadros. **Revisa siempre el resultado** antes de compartirlo.
 - «Analizar y sanear» hace un análisis estático local: ayuda a decidir si un PDF es de fiar, pero no sustituye a un antivirus ni a un análisis en entorno aislado.
 
 ## Licencias de terceros

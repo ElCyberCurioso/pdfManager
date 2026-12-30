@@ -13,7 +13,7 @@ import { LivePreview } from '../core/live-preview.js';
 import { prepareImage } from '../core/images.js';
 import { pageFrame } from '../core/geometry.js';
 import { FONTS, fontFor, unsupportedChar, stampText, stampImage, sendLastContentToBack, embedImageBytes } from '../core/stamp.js';
-import { singlePdfTool, runTask, yieldToUI, createResultArea, radioValue, bindRange, createPager, encryptedInputNote } from '../core/tool.js';
+import { singlePdfTool, runTask, yieldToUI, createResultArea, radioValue, bindRange, createPager, inputNotes } from '../core/tool.js';
 import { buildName } from '../core/download.js';
 
 const editor    = $('#editor');
@@ -32,6 +32,7 @@ const el = {
 
 let preview = null;
 let logo = null; // {bytes, kind, width, height, name}
+let logoLoading = Promise.resolve(); // imagen que se está leyendo
 
 // Opciones de fuente
 el.font.replaceChildren(...Object.entries(FONTS).map(([k, f]) => new Option(f.label, k, k === 'helveticaBold', k === 'helveticaBold')));
@@ -51,16 +52,18 @@ $$('[data-angle]').forEach((b) => b.addEventListener('click', () => {
   el.angle.value = b.dataset.angle;
   el.angle.dispatchEvent(new Event('input', { bubbles: true }));
 }));
-$('#wmImage').addEventListener('change', async (e) => {
+$('#wmImage').addEventListener('change', (e) => {
   const file = e.target.files?.[0];
   e.target.value = '';
-  if (!file) return;
+  if (file) logoLoading = loadLogo(file);
+});
+async function loadLogo(file) {
   try {
     logo = { ...(await prepareImage(file)), name: file.name };
     $('#wmImageName').textContent = file.name;
     refresh();
   } catch (err) { toast(err.message, 'error'); }
-});
+}
 runBtn.addEventListener('click', () => runTask(runBtn, progress, save));
 
 function syncType() {
@@ -150,6 +153,7 @@ async function renderPreview() {
 async function save() {
   const ctx = tool.current;
   const s = settings();
+  if (s.type === 'image') await logoLoading; // por si se pulsa antes de terminar de leerla
   if (s.type === 'image' && !logo) throw new Error('Elige primero una imagen para la marca de agua.');
   const pages = targetPages(ctx.pageCount);
   const doc = await loadPlain(ctx.bytes);
@@ -164,8 +168,7 @@ async function save() {
   progress.set(100, 'Listo');
   const notes = [];
   if (s.under) notes.push({ type: 'info', text: 'La marca está debajo del contenido: no se verá en páginas con fondo opaco (p. ej. escaneos). En ese caso usa «Encima».' });
-  const enc = encryptedInputNote(ctx);
-  if (enc) notes.push(enc);
+  notes.push(...inputNotes(ctx));
   result.show({
     title: '¡Marca de agua añadida!',
     meta: plural(pages.size, 'página'),

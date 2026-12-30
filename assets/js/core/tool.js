@@ -5,9 +5,10 @@
    ============================================================ */
 import { h, clear, plural } from './dom.js';
 import { icon } from './icons.js';
-import { toast, setButtonLoading, formatBytes, show, hide } from './ui.js';
+import { toast, setButtonLoading, formatBytes, show, hide, fileSummary } from './ui.js';
 import { initDropZone } from './file-handler.js';
 import { readFile, openPdf } from './pdf-engine.js';
+import { hasDigitalSignatures } from './pdf-objects.js';
 import { openRender } from './render.js';
 import { saveFile, MIME } from './download.js';
 import { createZip } from './zip.js';
@@ -134,33 +135,32 @@ function continueMenu(file, currentTool) {
   return h('div', { class: 'continue-wrap' }, icon('arrowRight'), select);
 }
 
-/**
- * Nota estándar cuando el PDF de entrada estaba cifrado.
- */
-export function encryptedInputNote(info) {
-  if (!info?.encryption) return null;
-  return {
-    type: 'warning',
-    text: info.needsUserPassword
-      ? 'El PDF original tenía contraseña. El resultado se guarda SIN cifrar; usa «Proteger PDF» si quieres volver a protegerlo.'
-      : 'El PDF original tenía restricciones de uso. El resultado se guarda sin ellas.',
-  };
-}
+/** Aviso para las herramientas que montan un documento nuevo con páginas sueltas. */
+export const FORM_NOTE = Object.freeze({
+  type: 'info',
+  text: 'El original tiene un formulario: sus campos se conservan a la vista, pero puede que ya no se puedan rellenar.',
+});
 
 /**
- * Tarjeta con el archivo cargado y un botón para cambiarlo.
- * @param {File} file
- * @param {string} meta
- * @param {() => void} onChange
+ * Avisos sobre lo que el resultado pierde respecto al PDF de entrada:
+ * el cifrado y la validez de las firmas digitales.
+ * @param {PdfContext} ctx
+ * @returns {{type: string, text: string}[]}
  */
-export function fileSummary(file, meta, onChange) {
-  return h('div', { class: 'file-summary', 'data-testid': 'file-summary' },
-    h('div', { class: 'file-summary__icon' }, icon('file')),
-    h('div', { class: 'grow' },
-      h('div', { class: 'file-summary__name', title: file.name }, file.name),
-      h('div', { class: 'file-summary__meta' }, meta)),
-    h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: onChange }, icon('swap'), 'Cambiar archivo'),
-  );
+export function inputNotes(ctx) {
+  const notes = [];
+  if (ctx?.signed) {
+    notes.push({ type: 'warning', text: 'El PDF original tenía firmas digitales: al modificarlo dejan de ser válidas. Conserva el original.' });
+  }
+  if (ctx?.encryption) {
+    notes.push({
+      type: 'warning',
+      text: ctx.needsUserPassword
+        ? 'El PDF original tenía contraseña. El resultado se guarda SIN cifrar; usa «Proteger PDF» si quieres volver a protegerlo.'
+        : 'El PDF original tenía restricciones de uso. El resultado se guarda sin ellas.',
+    });
+  }
+  return notes;
 }
 
 /**
@@ -179,6 +179,7 @@ export function fileSummary(file, meta, onChange) {
  * @property {number} pageCount
  * @property {null|Object} encryption
  * @property {boolean} needsUserPassword
+ * @property {boolean} signed        ¿Tiene firmas digitales?
  * @property {() => Promise<import('./render.js').RenderDoc>} getRender
  */
 export function singlePdfTool({ dropZone, summary, onLoad, onReset }) {
@@ -195,11 +196,13 @@ export function singlePdfTool({ dropZone, summary, onLoad, onReset }) {
       file,
       ...opened,
       pageCount,
+      signed: hasDigitalSignatures(opened.doc),
       getRender: () => (renderPromise ??= openRender(opened.bytes)),
       destroy: () => renderPromise?.then((r) => r.destroy()).catch(() => {}),
     };
     const meta = [plural(pageCount, 'página'), formatBytes(file.size)];
     if (opened.encryption) meta.push(opened.needsUserPassword ? `cifrado ${opened.encryption.algorithm}` : 'con restricciones');
+    if (current.signed) meta.push('firmado digitalmente');
     summary.replaceChildren(fileSummary(file, meta.join(' · '), reset));
     show(summary);
     hide(dropZone);

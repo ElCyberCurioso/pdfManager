@@ -135,27 +135,40 @@ export function dedupeStreams(doc) {
 }
 
 /**
- * Crea marcadores de primer nivel.
+ * Crea los marcadores del documento (con subniveles opcionales).
  * @param {PDFLib.PDFDocument} doc
- * @param {{title: string, pageIndex: number}[]} items
+ * @param {{title: string, pageIndex: number, children?: Array}[]} items
+ * @param {{showPanel?: boolean}} [opts] showPanel: abrir el panel de marcadores
  */
-export function setOutline(doc, items) {
+export function setOutline(doc, items, { showPanel = true } = {}) {
   if (!items.length) return;
   const ctx = doc.context;
   const pages = doc.getPages();
   const outlinesRef = ctx.nextRef();
-  const refs = items.map(() => ctx.nextRef());
-  items.forEach((it, i) => {
-    const page = pages[Math.min(Math.max(0, it.pageIndex), pages.length - 1)];
-    const entry = {
-      Title: PDFHexString.fromText(it.title),
-      Parent: outlinesRef,
-      Dest: ctx.obj([page.ref, N('Fit')]),
-    };
-    if (i > 0) entry.Prev = refs[i - 1];
-    if (i < refs.length - 1) entry.Next = refs[i + 1];
-    ctx.assign(refs[i], ctx.obj(entry));
-  });
+
+  const build = (list, parentRef) => {
+    const refs = list.map(() => ctx.nextRef());
+    list.forEach((it, i) => {
+      const page = pages[Math.min(Math.max(0, it.pageIndex), pages.length - 1)];
+      const entry = {
+        Title: PDFHexString.fromText(it.title),
+        Parent: parentRef,
+        Dest: ctx.obj([page.ref, N('Fit')]),
+      };
+      if (i > 0) entry.Prev = refs[i - 1];
+      if (i < refs.length - 1) entry.Next = refs[i + 1];
+      if (it.children?.length) {
+        const kids = build(it.children, refs[i]);
+        entry.First = kids[0];
+        entry.Last = kids[kids.length - 1];
+        entry.Count = -kids.length; // negativo: plegado al abrir
+      }
+      ctx.assign(refs[i], ctx.obj(entry));
+    });
+    return refs;
+  };
+
+  const refs = build(items, outlinesRef);
   ctx.assign(outlinesRef, ctx.obj({
     Type: 'Outlines',
     First: refs[0],
@@ -163,7 +176,7 @@ export function setOutline(doc, items) {
     Count: refs.length,
   }));
   doc.catalog.set(N('Outlines'), outlinesRef);
-  doc.catalog.set(N('PageMode'), N('UseOutlines'));
+  if (showPanel) doc.catalog.set(N('PageMode'), N('UseOutlines'));
 }
 
 /** Busca un valor heredable de una página (Resources, Rotate, MediaBox…). */
@@ -178,6 +191,38 @@ export function inheritedValue(pageNode, key) {
 }
 
 /**
+ * Intérprete de destinos internos («ir a la página…») de un documento.
+ * @returns {{explicit: (dest: any) => PDFArray|null, resolve: (dest: any) => number}}
+ *   explicit: array [página, vista…] tras resolver nombres y referencias;
+ *   resolve: índice 0-based de la página, o -1 si no existe.
+ */
+export function destResolver(doc) {
+  const ctx = doc.context;
+  const pages = doc.getPages();
+  const pageIndexByTag = new Map(pages.map((p, i) => [p.ref.tag, i]));
+
+  const explicit = (dest) => {
+    let d = dest instanceof PDFRef ? ctx.lookup(dest) : dest;
+    if (d instanceof PDFString || d instanceof PDFHexString || d instanceof PDFName) d = lookupNamedDest(doc, textOf(d));
+    if (d instanceof PDFDict) d = d.lookup(N('D')); // {D: [...]}
+    if (d instanceof PDFRef) d = ctx.lookup(d);
+    return d instanceof PDFArray && d.size() > 0 ? d : null;
+  };
+
+  const resolve = (dest) => {
+    const first = explicit(dest)?.get(0);
+    if (first instanceof PDFRef) return pageIndexByTag.get(first.tag) ?? -1;
+    if (first instanceof PDFNumber) { // destino por índice
+      const n = first.asNumber();
+      return Number.isInteger(n) && n >= 0 && n < pages.length ? n : -1;
+    }
+    return -1;
+  };
+
+  return { explicit, resolve };
+}
+
+/**
  * Lee los marcadores (outline) del documento.
  * @param {PDFLib.PDFDocument} doc
  * @param {number} [maxDepth] profundidad máxima (0 = solo primer nivel)
@@ -186,22 +231,9 @@ export function inheritedValue(pageNode, key) {
  */
 export function readOutline(doc, maxDepth = 0) {
   const ctx = doc.context;
-  const pageIndexByTag = new Map(doc.getPages().map((p, i) => [p.ref.tag, i]));
   const outlines = doc.catalog.lookup(N('Outlines'));
   if (!(outlines instanceof PDFDict)) return [];
-
-  const resolveDest = (dest) => {
-    let d = dest instanceof PDFRef ? ctx.lookup(dest) : dest;
-    if (d instanceof PDFString || d instanceof PDFHexString || d instanceof PDFName) d = lookupNamedDest(doc, textOf(d));
-    if (d instanceof PDFDict) d = d.lookup(N('D')); // {D: [...]}
-    if (d instanceof PDFRef) d = ctx.lookup(d);
-    if (d instanceof PDFArray && d.size() > 0) {
-      const first = d.get(0);
-      if (first instanceof PDFRef) return pageIndexByTag.get(first.tag) ?? -1;
-      if (first instanceof PDFNumber) return first.asNumber(); // destino remoto o por índice
-    }
-    return -1;
-  };
+  const { resolve: resolveDest } = destResolver(doc);
 
   const out = [];
   const seen = new Set();
@@ -274,4 +306,42 @@ export function nameTreeEntries(ctx, node, out = [], depth = 0) {
   const kids = node.lookup(N('Kids'));
   if (kids instanceof PDFArray) for (let i = 0; i < kids.size(); i++) nameTreeEntries(ctx, kids.lookup(i), out, depth + 1);
   return out;
+}
+
+// ---- Consultas sobre el documento ----------------------------------
+/** Campos de formulario (hojas del árbol /AcroForm /Fields). */
+function formFields(doc) {
+  const acro = doc.catalog.lookup(N('AcroForm'));
+  const fields = acro instanceof PDFDict ? acro.lookup(N('Fields')) : null;
+  if (!(fields instanceof PDFArray)) return [];
+  const out = [];
+  const seen = new Set();
+  const stack = fields.asArray().slice();
+  while (stack.length) {
+    const ref = stack.pop();
+    if (ref instanceof PDFRef) { if (seen.has(ref.tag)) continue; seen.add(ref.tag); }
+    const field = doc.context.lookup(ref);
+    if (!(field instanceof PDFDict)) continue;
+    out.push(field);
+    const kids = field.lookup(N('Kids'));
+    if (kids instanceof PDFArray) stack.push(...kids.asArray());
+  }
+  return out;
+}
+
+/** ¿Tiene el documento campos de formulario? */
+export const hasFormFields = (doc) => formFields(doc).length > 0;
+
+/** ¿Está firmado digitalmente? (cualquier cambio invalida esas firmas) */
+export const hasDigitalSignatures = (doc) =>
+  formFields(doc).some((f) => f.get(N('FT')) === N('Sig') && f.has(N('V')));
+
+/**
+ * Lee un dato de /Info sin fallar: los getters de pdf-lib lanzan una
+ * excepción si el valor no tiene el formato esperado (p. ej. fechas
+ * escritas como «Tue Jan 5 2010», habituales en PDFs antiguos).
+ * @param {'Title'|'Author'|'CreationDate'|'ModificationDate'} what
+ */
+export function safeInfo(doc, what) {
+  try { return doc[`get${what}`](); } catch { return undefined; }
 }

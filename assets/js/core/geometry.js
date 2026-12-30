@@ -66,6 +66,21 @@ export function anchorForCenter(cx, cy, w, h, angleDeg) {
   };
 }
 
+/**
+ * Opciones de dibujo para que un contenido que hay que girar `rot` grados
+ * (horario) ocupe el rectángulo (x, y, w, h) ya girado. pdf-lib gira en
+ * sentido antihorario alrededor de la esquina inferior izquierda.
+ */
+export function rotatedPlacement(rot, x, y, w, h) {
+  const rotate = PDFLib.degrees(-rot);
+  switch (rot) {
+    case 90:  return { rotate, x, y: y + h, width: h, height: w };
+    case 180: return { rotate, x: x + w, y: y + h, width: w, height: h };
+    case 270: return { rotate, x: x + w, y, width: h, height: w };
+    default:  return { rotate, x, y, width: w, height: h };
+  }
+}
+
 /** Posiciones predefinidas (3×3) en espacio visual, con margen. */
 export const POSITIONS = {
   'top-left':      { ax: 0,   ay: 1 },

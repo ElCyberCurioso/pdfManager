@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openTool, upload, downloadResult, loadPdf, readZip, pageTexts } from './helpers.mjs';
+import { openTool, upload, downloadResult, loadPdf, readZip, pageTexts, dump, PDFLib } from './helpers.mjs';
 
 test('divide por rangos en un ZIP', async ({ page }) => {
   const errors = await openTool(page, 'split');
@@ -46,4 +46,26 @@ test('divide por marcadores', async ({ page }) => {
   expect(entries.map((e) => e.name)).toEqual(['01 Capítulo 1.pdf', '02 Capítulo 2.pdf', '03 Anexo.pdf']);
   const counts = await Promise.all(entries.map(async (e) => (await loadPdf(e.data)).getPageCount()));
   expect(counts).toEqual([2, 3, 1]);
+});
+
+test('lo extraído no contiene nada de las demás páginas y conserva los marcadores', async ({ page }) => {
+  await openTool(page, 'split');
+  await upload(page, 'contract.pdf'); // la hoja 1 enlaza con las hojas 2 y 3
+  await page.locator('#rangesInput').fill('1-2, 3-4');
+  await page.getByTestId('run').click();
+  const [first] = readZip((await downloadResult(page)).bytes);
+  const doc = await loadPdf(first.data);
+  const all = dump(doc);
+  expect(all).toMatch(/Pagina1/);
+  expect(all).not.toMatch(/Pagina[34]/);
+  expect((all.match(/\/Type \/Page\b(?!s)/g) || []).length).toBe(2);
+  expect(doc.getPage(0).node.Annots().size()).toBe(1); // solo el enlace a la hoja 2
+
+  await page.goto('tools/split.html');
+  await upload(page, 'outline.pdf');
+  await page.locator('#rangesInput').fill('3-6');
+  await page.getByTestId('run').click();
+  const kept = await loadPdf((await downloadResult(page)).bytes);
+  const outlines = kept.catalog.lookup(PDFLib.PDFName.of('Outlines'));
+  expect(outlines.lookup(PDFLib.PDFName.of('Count')).asNumber()).toBe(2); // «Capítulo 2» y «Anexo»
 });

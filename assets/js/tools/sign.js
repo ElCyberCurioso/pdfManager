@@ -5,16 +5,14 @@
    PDF ya tiene firmas digitales (se invalidarían).
    ============================================================ */
 import '../core/app.js';
-import { $, $$, plural } from '../core/dom.js';
+import { $, $$, h, plural } from '../core/dom.js';
 import { toast, createProgress, toggle } from '../core/ui.js';
 import { loadPlain, savePdf } from '../core/pdf-engine.js';
 import { parsePageList } from '../core/ranges.js';
 import { pageFrame, drawTextVisual, hexToRgb } from '../core/geometry.js';
 import { stampImage, fontFor } from '../core/stamp.js';
 import { decodeImage, toCanvas, whiteToTransparent, trimCanvas, canvasBytes } from '../core/images.js';
-import { PDFLib } from '../core/libs.js';
-import { N } from '../core/pdf-objects.js';
-import { singlePdfTool, runTask, yieldToUI, createResultArea, radioValue, createPager, encryptedInputNote } from '../core/tool.js';
+import { singlePdfTool, runTask, yieldToUI, createResultArea, radioValue, createPager, inputNotes } from '../core/tool.js';
 import { buildName } from '../core/download.js';
 
 const editor    = $('#editor');
@@ -29,6 +27,7 @@ const result    = createResultArea($('#result'), { onRestart: () => tool.reset()
 
 /** Firma actual: canvas recortado con fondo transparente. */
 let signature = null;
+let signatureFrom = ''; // 'draw' | 'type' | 'image'
 /** Posición de la firma en fracciones de la página visual (origen arriba-izquierda). */
 const place = { fx: 0.58, fy: 0.78, fw: 0.3 };
 
@@ -88,8 +87,14 @@ pad.addEventListener('pointermove', (e) => {
 const endStroke = () => { if (drawing) { drawing = null; useDrawn(); } };
 pad.addEventListener('pointerup', endStroke);
 pad.addEventListener('pointercancel', endStroke);
-$('#padClear').addEventListener('click', () => { strokes.length = 0; redrawPad(); $('#padHint').hidden = false; });
-$('#padUndo').addEventListener('click', () => { strokes.pop(); redrawPad(); if (strokes.length) useDrawn(); });
+$('#padClear').addEventListener('click', () => { strokes.length = 0; strokesChanged(); });
+$('#padUndo').addEventListener('click', () => { strokes.pop(); strokesChanged(); });
+function strokesChanged() {
+  redrawPad();
+  $('#padHint').hidden = strokes.length > 0;
+  if (strokes.length) useDrawn();
+  else if (signatureFrom === 'draw') clearSignature();
+}
 
 function paintStrokes(ctx, w, h, scale = 1) {
   ctx.lineCap = 'round';
@@ -119,12 +124,15 @@ function redrawPad() {
 
 function useDrawn() {
   if (!strokes.length) return;
-  // Se vuelve a dibujar a alta resolución para que la firma sea nítida al imprimir.
-  const W = 1500, H = 500;
+  // Se vuelve a dibujar a alta resolución para que la firma sea nítida al
+  // imprimir, con las proporciones reales del recuadro (cambian en el móvil).
+  const r = pad.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const scale = 1500 / r.width;
   const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  paintStrokes(c.getContext('2d'), W, H, 3);
-  setSignature(trimCanvas(c, 6));
+  c.width = 1500; c.height = Math.round(r.height * scale);
+  paintStrokes(c.getContext('2d'), c.width, c.height, scale);
+  setSignature(trimCanvas(c, 6), 'draw');
 }
 
 // ---- Escribir ----------------------------------------------------
@@ -143,7 +151,7 @@ function useTyped() {
   let size = 160;
   while (g.measureText(text).width > c.width - 60 && size > 40) { size -= 10; g.font = g.font.replace(/\d+px/, `${size}px`); }
   g.fillText(text, 30, c.height / 2);
-  setSignature(trimCanvas(c, 8));
+  setSignature(trimCanvas(c, 8), 'type');
 }
 
 // ---- Imagen -------------------------------------------------------
@@ -168,13 +176,23 @@ function useUploaded() {
   if ($('#removeBg').checked) whiteToTransparent(c);
   const t = trimCanvas(c, 4);
   if (!t) { toast('La imagen está vacía tras quitar el fondo.', 'warning'); return; }
-  setSignature(t);
+  setSignature(t, 'image');
 }
 
 // ---- Firma lista ----------------------------------------------------
-function setSignature(canvas) {
+function clearSignature() {
+  signature = null;
+  signatureFrom = '';
+  box.hidden = true;
+  $('#signPreview').replaceChildren(h('span', { class: 'text-muted text-sm' }, 'Todavía no hay firma.'));
+  runBtn.disabled = true;
+  result.hide();
+}
+
+function setSignature(canvas, from) {
   if (!canvas) return;
   signature = canvas;
+  signatureFrom = from;
   const prev = $('#signPreview');
   const c = document.createElement('canvas');
   c.width = canvas.width; c.height = canvas.height;
@@ -250,25 +268,9 @@ box.addEventListener('keydown', (e) => {
 new ResizeObserver(() => positionBox()).observe(stageEl);
 
 // ---- Carga ------------------------------------------------------------
-function hasDigitalSignatures(doc) {
-  const acro = doc.catalog.lookup(N('AcroForm'));
-  if (!(acro instanceof PDFLib.PDFDict)) return false;
-  const fields = acro.lookup(N('Fields'));
-  if (!(fields instanceof PDFLib.PDFArray)) return false;
-  const stack = fields.asArray();
-  while (stack.length) {
-    const f = doc.context.lookup(stack.pop());
-    if (!(f instanceof PDFLib.PDFDict)) continue;
-    if (f.get(N('FT')) === N('Sig') && f.get(N('V'))) return true;
-    const kids = f.lookup(N('Kids'));
-    if (kids instanceof PDFLib.PDFArray) stack.push(...kids.asArray());
-  }
-  return false;
-}
-
 function onLoad(ctx) {
   result.hide();
-  $('#sigWarning').hidden = !hasDigitalSignatures(ctx.doc);
+  $('#sigWarning').hidden = !ctx.signed;
   toggle(editor, true);
   toggle(actionBar, true);
   runBtn.disabled = !signature;
@@ -321,9 +323,7 @@ async function save() {
   const bytes = await savePdf(doc);
   progress.set(100, 'Listo');
   const notes = [{ type: 'info', text: 'Es una firma visual (como firmar a mano un papel). No sustituye a una firma electrónica con certificado.' }];
-  if (!$('#sigWarning').hidden) notes.unshift({ type: 'warning', text: 'El PDF original tenía firmas digitales: al modificarlo dejan de ser válidas.' });
-  const enc = encryptedInputNote(ctx);
-  if (enc) notes.push(enc);
+  notes.push(...inputNotes(ctx));
   result.show({
     title: '¡PDF firmado!',
     meta: plural(pages.length, 'página firmada', 'páginas firmadas'),

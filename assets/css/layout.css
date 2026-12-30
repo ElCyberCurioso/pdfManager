@@ -229,6 +229,10 @@
   width: 100%;
 }
 
+.tools-start { margin-bottom: var(--space-8); scroll-margin-top: 80px; }
+.tools-start__title { font-size: var(--text-xl); margin-bottom: var(--space-3); }
+#chosen { scroll-margin-top: 84px; }
+
 .tools-category { margin-bottom: var(--space-10); }
 .tools-category__title {
   font-size: var(--text-sm);

@@ -42,6 +42,19 @@ export async function putHandoff(files) {
   await tx('readwrite', (s) => s.put(payload, KEY));
 }
 
+/**
+ * Borra un traspaso caducado que nadie recogió (p. ej. si se cerró la
+ * pestaña a medio camino), para que el documento no se quede en el disco.
+ */
+export async function purgeHandoff() {
+  try {
+    const known = await indexedDB.databases?.();
+    if (known && !known.some((d) => d.name === DB_NAME)) return; // no crear la base solo para mirar
+    const payload = await tx('readonly', (s) => s.get(KEY));
+    if (payload && Date.now() - payload.ts > MAX_AGE_MS) await tx('readwrite', (s) => s.delete(KEY));
+  } catch { /* sin IndexedDB (modo privado): no hay nada guardado */ }
+}
+
 /** Recupera y elimina los archivos pendientes. Devuelve File[] (o []). */
 export async function takeHandoff() {
   try {

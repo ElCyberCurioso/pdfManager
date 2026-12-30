@@ -68,3 +68,17 @@ test('rechaza archivos que no son PDF aunque tengan extensión .pdf', async ({ p
   await expect(page.locator('.toast-error')).toContainText('no es un PDF');
   await expect(page.getByTestId('file-item')).toHaveCount(0);
 });
+
+test('conserva los marcadores de cada archivo dentro del suyo', async ({ page }) => {
+  await openTool(page, 'merge');
+  await upload(page, ['sample-3.pdf', 'outline.pdf']);
+  await expect(page.getByTestId('file-item')).toHaveCount(2);
+  await page.getByTestId('run').click();
+  const doc = await loadPdf((await downloadResult(page)).bytes);
+  const N = (s) => PDFLib.PDFName.of(s);
+  const second = doc.catalog.lookup(N('Outlines')).lookup(N('Last'));
+  expect(second.lookup(N('Title')).decodeText()).toBe('outline');
+  const child = second.lookup(N('First')).lookup(N('Next')); // «Capítulo 2» → página 3 del segundo
+  expect(child.lookup(N('Title')).decodeText()).toBe('Capítulo 2');
+  expect(child.lookup(N('Dest')).get(0).tag).toBe(doc.getPage(3 + 2).ref.tag);
+});

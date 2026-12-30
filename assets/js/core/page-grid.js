@@ -100,13 +100,17 @@ export class PageGrid {
     if (tile) { tile._rendered = false; this.lazy.observe(tile); }
   }
 
-  remove(item) {
-    const tile = this.tiles().find((t) => t._item === item);
-    if (!tile) return;
-    const next = tile.nextElementSibling || tile.previousElementSibling;
-    this.lazy.unobserve(tile);
-    tile.remove();
-    next?.focus?.();
+  /** Quita uno o varios elementos (una sola notificación de cambio). */
+  remove(items) {
+    const gone = new Set([items].flat());
+    const tiles = this.tiles().filter((t) => gone.has(t._item));
+    if (!tiles.length) return;
+    const last = tiles[tiles.length - 1];
+    const hadFocus = tiles.some((t) => t.contains(document.activeElement));
+    let next = last.nextElementSibling;
+    if (!next) next = this.tiles().filter((t) => !gone.has(t._item)).pop() ?? null;
+    for (const tile of tiles) { this.lazy.unobserve(tile); tile.remove(); }
+    if (hadFocus) next?.focus();
     this.#updateTabStops();
     this.#changed();
   }
@@ -150,8 +154,15 @@ export class PageGrid {
   async #renderTile(tile) {
     if (tile._rendered || !tile.isConnected) return;
     tile._rendered = true;
-    await tile._item.render(tile._canvas);
-    tile.classList.add('is-rendered');
+    try {
+      await tile._item.render(tile._canvas);
+      tile.classList.add('is-rendered');
+    } catch (err) {
+      // La página se puede seguir usando aunque no se pueda dibujar.
+      tile.querySelector('.page-thumb__placeholder').replaceChildren(icon('warning'), 'Sin vista previa');
+      tile.classList.add('is-failed');
+      throw err;
+    }
   }
 
   #applyRotation(tile) {

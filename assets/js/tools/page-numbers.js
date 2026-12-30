@@ -8,9 +8,10 @@ import { $, $$, debounce, plural } from '../core/dom.js';
 import { toast, createProgress, toggle } from '../core/ui.js';
 import { loadPlain, savePdf } from '../core/pdf-engine.js';
 import { parsePageList } from '../core/ranges.js';
+import { formatTemplate } from '../core/text.js';
 import { LivePreview } from '../core/live-preview.js';
 import { FONTS, fontFor, unsupportedChar, stampText } from '../core/stamp.js';
-import { singlePdfTool, runTask, yieldToUI, createResultArea, radioValue, bindRange, createPager, encryptedInputNote } from '../core/tool.js';
+import { singlePdfTool, runTask, yieldToUI, createResultArea, radioValue, bindRange, createPager, inputNotes } from '../core/tool.js';
 import { buildName, stem } from '../core/download.js';
 
 const editor    = $('#editor');
@@ -63,17 +64,9 @@ function onReset() {
 function plan(total) {
   const v = el.pages.value.trim();
   const pages = v ? parsePageList(v, total) : Array.from({ length: total }, (_, i) => i);
-  const start = Number.isFinite(Number(el.start.value)) ? Math.trunc(Number(el.start.value)) : 1;
+  const first = parseInt(el.start.value, 10); // vacío → 1
+  const start = Number.isNaN(first) ? 1 : first;
   return { numbers: new Map(pages.map((p, k) => [p, start + k])), last: start + pages.length - 1 };
-}
-
-/** Sustituye las variables de la plantilla. */
-export function formatTemplate(tpl, { n, total, file, date = new Date() }) {
-  return tpl
-    .replace(/\{n\}/gi, String(n))
-    .replace(/\{total\}/gi, String(total))
-    .replace(/\{fecha\}/gi, date.toLocaleDateString('es-ES'))
-    .replace(/\{archivo\}/gi, file);
 }
 
 async function apply(doc, page, index, total, { numbers, last }) {
@@ -119,11 +112,10 @@ async function save() {
   progress.set(92, 'Guardando…');
   const bytes = await savePdf(doc);
   progress.set(100, 'Listo');
-  const note = encryptedInputNote(ctx);
   result.show({
     title: '¡Páginas numeradas!',
     meta: plural(p.numbers.size, 'página numerada', 'páginas numeradas'),
-    notes: note ? [note] : [],
+    notes: inputNotes(ctx),
     files: [{ name: buildName(ctx.file.name, '_numerado'), data: bytes }],
   });
   toast('Numeración añadida', 'success');

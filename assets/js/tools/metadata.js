@@ -7,10 +7,10 @@ import '../core/app.js';
 import { $, h, plural } from '../core/dom.js';
 import { toast, createProgress, formatBytes, toggle } from '../core/ui.js';
 import { loadPlain, savePdf } from '../core/pdf-engine.js';
-import { N, textOf, removeUnreachable } from '../core/pdf-objects.js';
+import { N, textOf, removeUnreachable, safeInfo } from '../core/pdf-objects.js';
 import { stripAllMetadata } from '../core/optimize.js';
 import { PDFLib } from '../core/libs.js';
-import { singlePdfTool, runTask, createResultArea, encryptedInputNote } from '../core/tool.js';
+import { singlePdfTool, runTask, createResultArea, inputNotes } from '../core/tool.js';
 import { buildName } from '../core/download.js';
 
 const { PDFDict, PDFRawStream, PDFHexString, PDFArray, decodePDFRawStream } = PDFLib;
@@ -65,8 +65,8 @@ function onLoad(ctx) {
   const doc = ctx.doc;
   const info = infoDict(doc);
   for (const f of FIELDS) $(`#f${f.key}`).value = info ? textOf(info.lookup(N(f.key))) : '';
-  $('#fCreated').value = toLocalInput(doc.getCreationDate());
-  $('#fModified').value = toLocalInput(doc.getModificationDate());
+  $('#fCreated').value = toLocalInput(safeInfo(doc, 'CreationDate'));
+  $('#fModified').value = toLocalInput(safeInfo(doc, 'ModificationDate'));
   const lang = doc.catalog.lookup(N('Lang'));
   $('#fLang').value = lang ? textOf(lang) : '';
 
@@ -151,8 +151,7 @@ async function save(stripAll) {
   if (!stripAll && !$('#dropXmp').checked && readXmp(doc)) {
     notes.push({ type: 'warning', text: 'Has conservado el XMP: algunos visores muestran sus valores en lugar de los editados.' });
   }
-  const enc = encryptedInputNote(ctx);
-  if (enc) notes.push(enc);
+  notes.push(...inputNotes(ctx));
   result.show({
     title: stripAll ? '¡Metadatos eliminados!' : '¡Metadatos actualizados!',
     meta: stripAll ? 'Info, XMP e identificador renovados' : '',

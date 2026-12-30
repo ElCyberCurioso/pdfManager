@@ -11,7 +11,7 @@ import { toast, createProgress, formatBytes, toggle } from '../core/ui.js';
 import { loadPlain, createPdf, savePdf } from '../core/pdf-engine.js';
 import { losslessPass, recompressImages, imageStats, stripAllMetadata } from '../core/optimize.js';
 import { canvasToBlob } from '../core/render.js';
-import { singlePdfTool, runTask, yieldToUI, createResultArea, radioValue, bindRange, encryptedInputNote } from '../core/tool.js';
+import { singlePdfTool, runTask, yieldToUI, createResultArea, radioValue, bindRange, inputNotes } from '../core/tool.js';
 import { buildName } from '../core/download.js';
 
 const PRESETS = {
@@ -111,7 +111,7 @@ async function compress() {
         ? `${plural(st.recompressed, 'imagen recomprimida', 'imágenes recomprimidas')} (${formatBytes(st.before)} → ${formatBytes(st.after)})`
         : 'ninguna imagen se podía reducir más';
       const skipped = Object.entries(st.skipped).filter(([k]) => k === 'no compatible' || k === 'error');
-      if (skipped.length) notes.push({ type: 'info', text: `${skipped.reduce((s, [, n]) => s + n, 0)} imagen(es) en formatos no admitidos (CMYK, JPEG 2000, JBIG2…) se han dejado tal cual.` });
+      if (skipped.length) notes.push({ type: 'info', text: `${skipped.reduce((s, [, n]) => s + n, 0)} imagen(es) en formatos que no se pueden recomprimir sin alterarlas (CMYK, tintas planas, JPEG 2000, JBIG2…) se han dejado tal cual.` });
     }
     progress.set(85, 'Optimizando estructura…');
     await yieldToUI();
@@ -130,8 +130,7 @@ async function compress() {
   const saved = before - after;
   const pct = before ? Math.round((saved / before) * 100) : 0;
   if (saved <= 0) notes.unshift({ type: 'warning', text: 'El resultado no es más pequeño que el original (el PDF ya estaba bien optimizado). Te recomendamos conservar el original o probar otro modo.' });
-  const enc = encryptedInputNote(ctx);
-  if (enc) notes.push(enc);
+  notes.push(...inputNotes(ctx));
 
   result.show({
     title: saved > 0 ? `¡${pct}% más ligero!` : 'Compresión completada',

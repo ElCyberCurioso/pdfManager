@@ -2,7 +2,7 @@
    UNIR PDFs
    - Reordenación por arrastre (ratón y táctil) o con botones.
    - Rango de páginas opcional por archivo ("1-3, 7").
-   - Un marcador por archivo, página en blanco para dúplex y
+   - Un marcador por archivo (con los suyos dentro), página en blanco para dúplex y
      deduplicación de recursos repetidos (logos, fuentes).
    - Acepta PDFs cifrados (pide la contraseña).
    ============================================================ */
@@ -15,8 +15,9 @@ import { readFile, openPdf, loadPlain, createPdf, savePdf } from '../core/pdf-en
 import { openRender, enqueue } from '../core/render.js';
 import { makeSortable, moveItem } from '../core/sortable.js';
 import { parsePageList, PageRangeError } from '../core/ranges.js';
-import { setOutline, dedupeStreams } from '../core/pdf-objects.js';
-import { runTask, yieldToUI, createResultArea } from '../core/tool.js';
+import { setOutline, dedupeStreams, removeUnreachable, hasFormFields, hasDigitalSignatures } from '../core/pdf-objects.js';
+import { copyPagesClean, outlineFor } from '../core/page-copy.js';
+import { FORM_NOTE, runTask, yieldToUI, createResultArea } from '../core/tool.js';
 import { stem, sanitizeFilename } from '../core/download.js';
 
 const dropZone  = $('#dropZone');
@@ -181,21 +182,28 @@ async function merge() {
 
   const out = await createPdf();
   const outline = [];
+  let hasForm = false, hasSignature = false;
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     progress.set((i / files.length) * 85, `Añadiendo «${f.file.name}» (${i + 1}/${files.length})…`);
     await yieldToUI();
     const src = await loadPlain(f.bytes);
     const indices = selectedPages(f);
-    outline.push({ title: stem(f.file.name), pageIndex: out.getPageCount() });
-    const pages = await out.copyPages(src, indices);
+    const start = out.getPageCount();
+    outline.push({ title: stem(f.file.name), pageIndex: start, children: outlineFor(src, indices, start) });
+    if (hasFormFields(src)) hasForm = true;
+    if (hasDigitalSignatures(src)) hasSignature = true;
+    const pages = await copyPagesClean(out, src, indices);
     pages.forEach((p) => out.addPage(p));
     if (duplex && pages.length % 2 === 1 && i < files.length - 1) {
-      const { width, height } = pages[pages.length - 1].getSize();
-      out.addPage([width, height]);
+      const last = pages[pages.length - 1];
+      const { width, height } = last.getSize();
+      const turned = last.getRotation().angle % 180 !== 0;
+      out.addPage(turned ? [height, width] : [width, height]);
     }
   }
-  if (withOutline && files.length > 1) setOutline(out, outline);
+  if (withOutline) setOutline(out, files.length > 1 ? outline : outline[0].children);
+  removeUnreachable(out);
   let deduped = 0;
   if (dedupe) {
     progress.set(90, 'Eliminando recursos duplicados…');
@@ -207,6 +215,8 @@ async function merge() {
   progress.set(100, 'Listo');
 
   const notes = [];
+  if (hasSignature) notes.push({ type: 'warning', text: 'Algún PDF estaba firmado digitalmente: en el resultado esas firmas ya no son válidas. Conserva los originales.' });
+  if (hasForm) notes.push(FORM_NOTE);
   if (files.some((f) => f.encrypted)) notes.push({ type: 'warning', text: 'Algún PDF de entrada estaba protegido: el resultado se guarda sin cifrar. Usa «Proteger PDF» si lo necesitas.' });
   result.show({
     title: '¡PDFs unidos!',

@@ -48,3 +48,24 @@ test('firma escrita en todas las páginas', async ({ page }) => {
   const texts = await pageTexts(bytes);
   expect(texts.every((t) => / Do/.test(t))).toBe(true);
 });
+
+test('la firma dibujada conserva sus proporciones en el móvil y se puede borrar', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openTool(page, 'sign');
+  await upload(page, 'sample-3.pdf');
+  const pad = page.locator('#padCanvas');
+  await pad.scrollIntoViewIfNeeded();
+  const b = await pad.boundingBox();
+  // Un cuadrado de 80 px
+  const [x, y] = [b.x + 60, b.y + 25];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (const [dx, dy] of [[80, 0], [80, 80], [0, 80], [0, 0]]) await page.mouse.move(x + dx, y + dy, { steps: 5 });
+  await page.mouse.up();
+  const size = await page.locator('#signPreview canvas').evaluate((c) => c.width / c.height);
+  expect(size).toBeGreaterThan(0.93);
+  expect(size).toBeLessThan(1.07);
+  await page.locator('#padUndo').click();
+  await expect(page.locator('#signBox')).toBeHidden();
+  await expect(page.getByTestId('run')).toBeDisabled();
+});

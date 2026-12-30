@@ -1,0 +1,9 @@
+# Finales de línea LF en todos los sistemas: los hashes de assets/vendor y la
+# versión de sw.js se calculan sobre los bytes exactos de los archivos.
+* text=auto eol=lf
+
+# Librerías de terceros: tal cual, sin normalizar.
+assets/vendor/** -text
+
+*.png binary
+*.pdf binary

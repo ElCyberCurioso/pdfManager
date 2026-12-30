@@ -12,7 +12,7 @@ import { initDropZone } from '../core/file-handler.js';
 import { createPdf, savePdf } from '../core/pdf-engine.js';
 import { makeSortable, moveItem } from '../core/sortable.js';
 import { sniffImage, jpegOrientation, jpegSize, prepareImage, decodeImage } from '../core/images.js';
-import { PDFLib } from '../core/libs.js';
+import { rotatedPlacement } from '../core/geometry.js';
 import { runTask, yieldToUI, createResultArea, radioValue } from '../core/tool.js';
 import { sanitizeFilename } from '../core/download.js';
 
@@ -123,20 +123,6 @@ async function load(file) {
   return { bytes: p.bytes, kind: p.kind, w: p.width, h: p.height, rot: 0 };
 }
 
-/**
- * Dibuja una imagen girada `rot` grados (horario) ocupando el rectángulo
- * visual (tx, ty, tw, th). pdf-lib gira en sentido antihorario alrededor
- * de la esquina inferior izquierda.
- */
-function drawRotated(page, image, rot, tx, ty, tw, th) {
-  const opts = { rotate: PDFLib.degrees(-rot) };
-  if (rot === 0) Object.assign(opts, { x: tx, y: ty, width: tw, height: th });
-  else if (rot === 90) Object.assign(opts, { x: tx, y: ty + th, width: th, height: tw });
-  else if (rot === 180) Object.assign(opts, { x: tx + tw, y: ty + th, width: tw, height: th });
-  else Object.assign(opts, { x: tx + tw, y: ty, width: th, height: tw });
-  page.drawImage(image, opts);
-}
-
 async function build() {
   if (!images.length) throw new Error('Añade al menos una imagen.');
   const sizeMode = radioValue('size');
@@ -173,7 +159,7 @@ async function build() {
     const boxW = pw - 2 * margin, boxH = ph - 2 * margin;
     const k = Math.min(boxW / dispW, boxH / dispH);
     const tw = dispW * k, th = dispH * k;
-    drawRotated(page, embedded, rot, (pw - tw) / 2, (ph - th) / 2, tw, th);
+    page.drawImage(embedded, rotatedPlacement(rot, (pw - tw) / 2, (ph - th) / 2, tw, th));
   }
   progress.set(95, 'Guardando…');
   const bytes = await savePdf(doc);

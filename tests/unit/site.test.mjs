@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { TOOLS, CATEGORIES } from '../../assets/js/core/registry.js';
-import { ROOT, buildServiceWorker } from '../../scripts/build-sw.mjs';
+import { ROOT, buildServiceWorker, precacheList } from '../../scripts/build-sw.mjs';
 
 const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 
@@ -28,6 +28,19 @@ test('todas las páginas declaran una CSP estricta y no cargan nada externo', ()
     assert.doesNotMatch(html, /(src|href)="https?:\/\//, `${p}: recurso externo`);
   }
   assert.match(read('404.html'), /default-src 'none'/);
+});
+
+test('los iconos y accesos directos del manifiesto existen', () => {
+  const manifest = JSON.parse(read('manifest.webmanifest'));
+  for (const { src } of manifest.icons) assert.ok(existsSync(join(ROOT, src)), src);
+  for (const { url } of [...manifest.shortcuts, ...manifest.file_handlers.map((f) => ({ url: f.action }))]) assert.ok(existsSync(join(ROOT, url)), url);
+});
+
+test('el service worker incluye todo lo que cargan las páginas', () => {
+  const list = precacheList();
+  for (const t of TOOLS) assert.ok(list.includes(`assets/js/tools/${t.id}.js`), t.id);
+  for (const f of ['libs', 'dom', 'handoff', 'render', 'geometry']) assert.ok(list.includes(`assets/js/core/${f}.js`), f);
+  for (const f of list) assert.ok(existsSync(join(ROOT, f)), f);
 });
 
 test('ningún JS usa innerHTML con datos (solo iconos constantes)', () => {

@@ -119,7 +119,7 @@ export async function recompressImages(doc, { quality, maxDpi, onProgress }) {
     if (masks.has(ref.tag)) { skip('máscara'); continue; }
     try {
       const res = await recompressOne(ctx, stream, { quality, maxPx });
-      if (!res) { skip('no compatible'); continue; }
+      if (typeof res === 'string') { skip(res); continue; }
       if (res.bytes.length >= stream.contents.length * 0.92) { skip('ya optimizada'); continue; }
       stats.before += stream.contents.length;
       stats.after += res.bytes.length;
@@ -135,11 +135,15 @@ export async function recompressImages(doc, { quality, maxDpi, onProgress }) {
 }
 
 /** Nº de componentes de un espacio de color simple, o null si no se admite. */
-function colorComponents(ctx, cs) {
-  if (cs === N('DeviceRGB')) return 3;
-  if (cs === N('DeviceGray')) return 1;
-  const arr = cs instanceof PDFRef ? ctx.lookup(cs) : cs;
-  if (arr instanceof PDFArray && arr.get(0) === N('ICCBased')) {
+function colorComponents(ctx, value) {
+  const arr = value instanceof PDFRef ? ctx.lookup(value) : value;
+  if (arr === N('DeviceRGB')) return 3;
+  if (arr === N('DeviceGray')) return 1;
+  if (!(arr instanceof PDFArray)) return null;
+  const family = arr.lookup(0);
+  if (family === N('CalRGB')) return 3;
+  if (family === N('CalGray')) return 1;
+  if (family === N('ICCBased')) {
     const icc = ctx.lookup(arr.get(1));
     const n = icc?.dict?.lookup(N('N'));
     if (n instanceof PDFNumber && (n.asNumber() === 3 || n.asNumber() === 1)) return n.asNumber();
@@ -147,38 +151,48 @@ function colorComponents(ctx, cs) {
   return null;
 }
 
+const SMALL = 'muy pequeña';
+const UNSUPPORTED = 'no compatible';
+
+/** @returns {Promise<{dict, bytes}|string>} la imagen nueva, o el motivo para dejarla como está */
 async function recompressOne(ctx, stream, { quality, maxPx }) {
   const d = stream.dict;
-  if (d.lookup(N('ImageMask')) === PDFBool.True) return null;
-  if (d.get(N('Decode'))) return null;
+  if (d.lookup(N('ImageMask')) === PDFBool.True) return UNSUPPORTED;
+  if (d.get(N('Decode'))) return UNSUPPORTED;
+  // Transparencia por color exacto: el JPEG altera los tonos y la rompería.
+  if (d.lookup(N('Mask')) instanceof PDFArray) return UNSUPPORTED;
   const width = d.lookup(N('Width'))?.asNumber?.();
   const height = d.lookup(N('Height'))?.asNumber?.();
-  if (!width || !height || width * height < 40_000) return null; // muy pequeña: no compensa
+  if (!width || !height || width * height < 40_000) return SMALL; // no compensa
 
   const filters = filtersOf(d);
   const cs = d.get(N('ColorSpace'));
+  // Indexed, Separation, DeviceN, Lab, CMYK…: sus valores no son colores RGB o
+  // gris; pasarlos por un canvas cambiaría (o invertiría) la imagen.
   const comps = colorComponents(ctx, cs);
+  if (!comps) return UNSUPPORTED;
   let bitmap;
 
   if (filters.length === 1 && filters[0] === '/DCTDecode') {
     const info = jpegSize(stream.contents);
-    if (!info || info.components === 4) return null; // CMYK: se omite
-    // imageOrientation 'none': los visores de PDF ignoran la orientación EXIF.
-    bitmap = await createImageBitmap(new Blob([stream.contents], { type: 'image/jpeg' }), { imageOrientation: 'none' });
+    if (!info || info.components !== comps) return UNSUPPORTED;
+    // Los visores de PDF ignoran la orientación EXIF y el perfil de color que
+    // lleve el JPEG dentro (manda /ColorSpace): aquí también.
+    bitmap = await createImageBitmap(new Blob([stream.contents], { type: 'image/jpeg' }), { imageOrientation: 'none', colorSpaceConversion: 'none' });
   } else if (filters.every((f) => f === '/FlateDecode') && filters.length <= 1) {
     const bpc = d.lookup(N('BitsPerComponent'))?.asNumber?.();
-    if (bpc !== 8 || !comps) return null;
+    if (bpc !== 8) return UNSUPPORTED;
     let raw = filters.length ? decodePDFRawStream(stream).decode() : stream.contents;
     const parms = d.lookup(N('DecodeParms'));
     if (parms instanceof PDFDict) {
       const pred = parms.lookup(N('Predictor'))?.asNumber?.() ?? 1;
       if (pred >= 10) raw = unpredictPng(raw, comps, width);
-      else if (pred !== 1) return null; // TIFF predictor: poco común, se omite
+      else if (pred !== 1) return UNSUPPORTED; // TIFF predictor: poco común, se omite
     }
-    if (raw.length < width * height * comps) return null;
+    if (raw.length < width * height * comps) return UNSUPPORTED;
     bitmap = rawToCanvas(raw, width, height, comps);
   } else {
-    return null; // JPX, JBIG2, CCITT, LZW…: se dejan como están
+    return UNSUPPORTED; // JPX, JBIG2, CCITT, LZW…: se dejan como están
   }
 
   const scale = Math.min(1, maxPx / Math.max(width, height));

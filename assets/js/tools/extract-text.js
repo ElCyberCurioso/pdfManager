@@ -7,6 +7,7 @@ import '../core/app.js';
 import { $, plural } from '../core/dom.js';
 import { toast, createProgress, toggle } from '../core/ui.js';
 import { parsePageList } from '../core/ranges.js';
+import { itemsToText } from '../core/text.js';
 import { singlePdfTool, runTask, yieldToUI, createResultArea } from '../core/tool.js';
 import { buildName, MIME } from '../core/download.js';
 
@@ -38,32 +39,6 @@ function onReset() {
   toggle(actionBar, false);
   toggle(outWrap, false);
   result.hide();
-}
-
-/**
- * Convierte los fragmentos de PDF.js en texto con saltos de línea.
- * @param {{str:string, transform:number[], width:number, height:number, hasEOL?:boolean}[]} items
- */
-export function itemsToText(items) {
-  let out = '';
-  let last = null;
-  for (const it of items) {
-    if (typeof it.str !== 'string') continue;
-    const [, , , d, x, y] = it.transform;
-    const size = Math.abs(d) || it.height || 10;
-    if (last) {
-      const sameLine = Math.abs(y - last.y) < size * 0.5;
-      if (!sameLine && !last.eol) out += '\n';
-      else if (sameLine && !last.eol) {
-        const gap = x - (last.x + last.width);
-        if (gap > size * 0.15 && !/\s$/.test(out) && !/^\s/.test(it.str)) out += ' ';
-      }
-    }
-    out += it.str;
-    if (it.hasEOL) out += '\n';
-    last = { x, y, width: it.width, eol: Boolean(it.hasEOL) };
-  }
-  return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 async function extract() {
