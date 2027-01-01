@@ -1,5 +1,9 @@
 # Historial de cambios
 
+## 2.1.1
+
+- **Firmar mostraba una página equivocada o en negro** si se cambiaba de página mientras la anterior aún se estaba pintando.
+
 ## 2.1
 
 Fallos corregidos (cada uno con su test):

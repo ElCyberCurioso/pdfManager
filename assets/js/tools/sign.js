@@ -211,9 +211,15 @@ function setSignature(canvas, from) {
 async function renderPage() {
   const ctx = tool.current;
   if (!ctx) return;
+  const index = pager.index;
   const r = await ctx.getRender();
   const width = Math.min(760, stageEl.parentElement.clientWidth - 32) * Math.min(2, window.devicePixelRatio || 1);
-  await r.renderPage(pager.index + 1, { width, canvas: pageCanvas });
+  // En un lienzo aparte: PDF.js no admite dos pintados a la vez en el mismo
+  const off = await r.renderPage(index + 1, { width });
+  if (tool.current !== ctx || pager.index !== index) return; // ya se está viendo otra
+  pageCanvas.width = off.width;
+  pageCanvas.height = off.height;
+  pageCanvas.getContext('2d').drawImage(off, 0, 0);
   positionBox();
 }
 
