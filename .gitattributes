@@ -6,4 +6,5 @@
 assets/vendor/** -text
 
 *.png binary
+*.webp binary
 *.pdf binary
