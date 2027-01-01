@@ -201,4 +201,8 @@ npm run serve        # http://localhost:8080
 - [Guía de desarrollo](docs/DESARROLLO.md): estructura, pruebas, despliegue y cómo añadir una herramienta.
 - [Historial de cambios](CHANGELOG.md).
 
-Construido con [@cantoo/pdf-lib](https://github.com/cantoo-scribe/pdf-lib) (MIT) y [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0). Sus licencias están en `assets/vendor/`.
+## Licencia
+
+PDF Manager es software libre con [licencia MIT](LICENSE): puedes usarlo, modificarlo y compartirlo, también con fines comerciales, si conservas el aviso de copyright.
+
+Está construido con [@cantoo/pdf-lib](https://github.com/cantoo-scribe/pdf-lib) (MIT) y [PDF.js](https://github.com/mozilla/pdf.js) (Apache-2.0), que mantienen sus propias licencias, incluidas en `assets/vendor/`.
